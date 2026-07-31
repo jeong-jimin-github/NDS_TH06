@@ -1,0 +1,164 @@
+# th06ds — Touhou 06 (Embodiment of Scarlet Devil) for Nintendo DS
+
+A Nintendo DS port built on the [GensokyoClub/th06](https://github.com/GensokyoClub/th06)
+decompilation, targeting a real, unmodified DS: 4 MiB of RAM, a 67 MHz ARM946E-S
+with **no FPU**, 512 KiB of texture VRAM, and two 256×192 screens.
+
+The game renders on the **top screen**; the **bottom touch screen** carries the
+control reference, a live status panel and port-specific buttons.
+
+No game assets are redistributed. The build converts data out of **your own EoSD
+install**.
+
+---
+
+## Current state
+
+Working and verified on hardware-accurate emulation (melonDS 1.1):
+
+| Layer | Status |
+|---|---|
+| Asset pipeline (PBG3 → NDS) | **done** — 337 files, all checksums verified |
+| Texture conversion (79 sheets) | **done** — palette-banded, 8bpp, 2× downscale |
+| ANM sprite/animation VM | **done** — all 32 opcodes, fixed-point |
+| 3D sprite renderer | **done** — 256×192, exact 640×480 → 0.4× mapping |
+| Fixed-point math core (20.12) | **done** — hw divide/sqrt, sin/cos/atan2 |
+| Bottom-screen touch UI | **done** |
+| Sound effects (26, IMA-ADPCM) | **done** |
+| BGM streaming (17 tracks) | **done** — loop points from `.pos` |
+| ECL enemy-script VM (~130 opcodes) | **done** |
+| STD 3D stage backgrounds | **done** |
+| Player / bullets / items / collision | **done** |
+| Dialogue (MSG) + Shift-JIS font | **done** |
+| Menus, modes, stage progression | **done** — normal / Extra / practice |
+| Endings, replays, music room | **done** |
+| Save file (unlocks, high scores) | **done** |
+| MIDI output | **not offered** — every track streams as ADPCM |
+
+See [docs/STATUS.md](docs/STATUS.md) for measurements and the remaining plan.
+
+---
+
+## Building
+
+### 1. Toolchain
+
+```bash
+pacman -S --needed nds-dev
+```
+
+(devkitPro's pacman; the project needs `libnds`, `libfilesystem`, `libfat`, `ndstool`.)
+
+Host-side converters need Python 3.10+ with `pillow` and `numpy`.
+
+### 2. Extract and convert your EoSD data
+
+```bash
+cd tools
+py -3.12 extract_all.py "G:\TH06" ../work/raw
+py -3.12 build_assets.py ../work/raw ../nitrofiles
+py -3.12 build_ui.py ../nitrofiles
+py -3.12 build_sound.py ../work/raw ../nitrofiles "G:\TH06"
+```
+
+`extract_all.py` unpacks the six PBG3 archives (`MD/IN/TL/CM/ST/ED.DAT`) and
+verifies every entry's checksum. `build_sound.py` also reads `bgm/th06_NN.wav`
+and `th06_NN.pos` for the music and its loop points.
+
+### 3. Build the ROM
+
+```bash
+./scripts/build.ps1
+```
+
+Produces `th06ds.nds` (~17 MiB, mostly music).
+
+### 4. Run
+
+```bash
+./scripts/bind_keys.ps1
+```
+
+A freshly installed melonDS leaves **every keyboard control unbound**, so the ROM
+looks like it ignores input until this is run. Then:
+
+```bash
+./scripts/run_emu.ps1 -Rom th06ds.nds -Out shots/boot.png
+```
+
+### Running it in the background
+
+`run_emu.ps1` and `press.ps1` synthesise global keystrokes, which only reach
+whichever window has focus — so they click melonDS first and take the desktop
+away from whatever else is running. To drive the emulator **without** the
+foreground, use `send_key.ps1`, which posts `WM_KEYDOWN`/`WM_KEYUP` straight to
+melonDS's window queue, and `shot.ps1`, which captures with `PrintWindow`:
+
+```bash
+./scripts/drive.ps1 -Rom th06ds.nds -Keys "Z:300:1500,Z:300:1500" -Out shots/game.png
+```
+
+`-Keys` is a comma-separated sequence of `Key:holdMs:waitMs` steps.
+`./scripts/zoom.ps1 -In shots/game.png -X 8 -Y 60 -W 256 -H 192 -Scale 3` crops a
+capture to one screen and scales it up nearest-neighbour.
+
+`web/index.html` plus `scripts/serve_emu.js` are a browser-based harness for the
+same job (`node scripts/serve_emu.js`, then open `http://127.0.0.1:8099/`). It
+drives the core through `gameManager.simulateInput`, reads frames back with
+`gl.readPixels` and measures output level through an `AnalyserNode`, and it keeps
+running while the tab is hidden. **It does not currently work for this ROM** —
+both EmulatorJS DS cores (`desmume2015` and `melonds`) boot it to a white screen,
+where melonDS 1.1 runs it at full speed. Use the PostMessage path above.
+
+Default melonDS keys after binding: Z = A (shoot/confirm), X = B (bomb/back),
+W = R (focus), Q = L (skip), Enter = Start, Backspace = Select, arrows = D-Pad.
+
+`scripts/shot.ps1` grabs the emulator window via `PrintWindow`, so screenshots
+survive other windows overlapping it.
+
+---
+
+## Controls
+
+| Input | Action |
+|---|---|
+| D-Pad | Move |
+| A / Y | Shoot |
+| B / X | Bomb |
+| R | Focus (slow movement) |
+| L | Skip dialogue |
+| START | Pause |
+| SELECT | Menu |
+
+| Touch: BOMB / FOCUS / PAUSE / MUTE | Port-specific toggles |
+
+Main menu: Start / Extra Start / Practice Start / Replay / Music Room. Extra
+unlocks after a full clear. There is no MIDI option — every track streams as the
+converted ADPCM, and the `.mid` files in `MD.DAT` are not shipped in the ROM.
+
+---
+
+## Layout
+
+```
+src/fx.h, fx.cpp           20.12 fixed-point core (no FPU on the ARM9)
+src/platform/gfx.*         3D sprite back end, texture VRAM management
+src/platform/sound.*       ADPCM SFX + streaming BGM
+src/platform/touchui.*     bottom-screen UI
+src/platform/main.cpp      entry point
+src/zun/anm.*              ANM sprite table + animation VM
+src/zun/anmidx.h           sprite/script index offsets (from the decomp)
+tools/pbg3.py              PBG3 archive reader
+tools/anm.py               ANM parser
+tools/texconv.py           sheet → DS texture conversion
+tools/build_assets.py      asset tree builder
+tools/build_sound.py       audio conversion
+tools/build_ui.py          bottom-screen UI generator
+ref/th06, ref/th06-portable  upstream decompilation (reference)
+```
+
+## Licence / assets
+
+The port code here follows the upstream decompilation's licence. **EoSD's data is
+ZUN's copyrighted work and is not included** — the converters read the copy you
+already own, and the resulting `nitrofiles/` tree should not be redistributed.

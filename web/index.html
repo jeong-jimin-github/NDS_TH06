@@ -1,0 +1,211 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>th06ds harness</title>
+<style>
+  html,body{margin:0;background:#111;color:#ccc;font:12px monospace}
+  #game{width:512px;height:768px}
+  #hud{position:fixed;right:8px;top:8px;white-space:pre}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">booting…</div>
+
+<script>
+// ---- keep running while hidden -----------------------------------------------
+// The whole point of this harness is that it does not need the foreground, and a
+// hidden tab gets zero requestAnimationFrame callbacks -- the emulator would sit
+// frozen.  setTimeout is *not* throttled here (measured: 1007 ms for a 1000 ms
+// sleep in a hidden tab), so rAF is shimmed onto it.  WebGL draw calls still
+// execute while hidden; only compositing to the screen stops, and screenshots
+// come off the canvas, not off the screen.
+// Emscripten and RetroArch both throttle or stop when the document reports
+// itself hidden, so the page claims to be visible for their benefit.
+try {
+  Object.defineProperty(document, "hidden", { get: () => false, configurable: true });
+  Object.defineProperty(document, "visibilityState", { get: () => "visible", configurable: true });
+  Object.defineProperty(document, "webkitHidden", { get: () => false, configurable: true });
+} catch (e) { /* older engines */ }
+
+(function () {
+  const raf = window.requestAnimationFrame.bind(window);
+  let id = 1;
+  const live = new Map();
+  window.requestAnimationFrame = function (cb) {
+    const my = id++;
+    const t = setTimeout(() => { live.delete(my); cb(performance.now()); }, 16);
+    live.set(my, t);
+    return my;
+  };
+  window.cancelAnimationFrame = function (h) {
+    const t = live.get(h);
+    if (t !== undefined) { clearTimeout(t); live.delete(h); }
+  };
+  window.__realRaf = raf;
+})();
+
+// ---- audio tap ---------------------------------------------------------------
+// Patched before the emulator builds its graph: every node that connects to a
+// destination also feeds an analyser, so th.rms() can measure how loud the ROM
+// actually is.  Issue 1 ("BGM is too quiet") is a number, not an opinion.
+window.__tap = { ctx: null, analyser: null, buf: null };
+(function () {
+  const origConnect = AudioNode.prototype.connect;
+  AudioNode.prototype.connect = function (dest, ...rest) {
+    try {
+      if (dest instanceof AudioDestinationNode) {
+        const ctx = dest.context;
+        if (!window.__tap.analyser || window.__tap.ctx !== ctx) {
+          const an = ctx.createAnalyser();
+          an.fftSize = 2048;
+          window.__tap.ctx = ctx;
+          window.__tap.analyser = an;
+          window.__tap.buf = new Float32Array(an.fftSize);
+        }
+        origConnect.call(this, window.__tap.analyser);
+      }
+    } catch (e) { /* keep the real connect working no matter what */ }
+    return origConnect.call(this, dest, ...rest);
+  };
+})();
+
+// ---- control API -------------------------------------------------------------
+// libretro joypad ids, which is what gameManager.simulateInput takes.  Going
+// through the emulator's own input path (rather than synthesising key events)
+// means input does not depend on focus, key bindings or the page being visible.
+const BTN = { B:0, Y:1, SELECT:2, START:3, UP:4, DOWN:5, LEFT:6, RIGHT:7, A:8, X:9, L:10, R:11 };
+
+window.th = {
+  BTN,
+  ready: false,
+  gm() { return window.EJS_emulator && window.EJS_emulator.gameManager; },
+  frames() { const g = this.gm(); return g && g.functions ? 1 : 1; },
+
+  sleep(ms) { return new Promise(r => setTimeout(r, ms)); },
+
+  // Hold `name` for `ms`, then release.
+  async press(name, ms = 120) {
+    const g = this.gm(); if (!g) return "no emulator";
+    g.simulateInput(0, BTN[name], 1);
+    await this.sleep(ms);
+    g.simulateInput(0, BTN[name], 0);
+    await this.sleep(60);
+    return "pressed " + name;
+  },
+  hold(name, down = true) {
+    const g = this.gm(); if (!g) return "no emulator";
+    g.simulateInput(0, BTN[name], down ? 1 : 0);
+    return (down ? "down " : "up ") + name;
+  },
+  async tap(seq, ms = 120) {
+    for (const n of seq) { await this.press(n, ms); await this.sleep(180); }
+    return "ok";
+  },
+
+  // Peak/RMS of whatever is currently coming out of the emulator, in dBFS.
+  rms() {
+    const t = window.__tap;
+    if (!t.analyser) return { ok: false, why: "no audio graph yet" };
+    t.analyser.getFloatTimeDomainData(t.buf);
+    let sum = 0, peak = 0;
+    for (let i = 0; i < t.buf.length; i++) {
+      const v = t.buf[i];
+      sum += v * v;
+      if (Math.abs(v) > peak) peak = Math.abs(v);
+    }
+    const rms = Math.sqrt(sum / t.buf.length);
+    const db = v => (v > 0 ? 20 * Math.log10(v) : -Infinity);
+    return { ok: true, rms: +rms.toFixed(5), peak: +peak.toFixed(5),
+             rmsDb: +db(rms).toFixed(1), peakDb: +db(peak).toFixed(1) };
+  },
+  // Average level over `ms`, so a single quiet instant is not mistaken for silence.
+  async rmsOver(ms = 1500) {
+    const t0 = performance.now();
+    let n = 0, acc = 0, peak = 0;
+    while (performance.now() - t0 < ms) {
+      const r = this.rms();
+      if (r.ok) { acc += r.rms; peak = Math.max(peak, r.peak); n++; }
+      await this.sleep(40);
+    }
+    const rms = n ? acc / n : 0;
+    const db = v => (v > 0 ? 20 * Math.log10(v) : -Infinity);
+    return { samples: n, rms: +rms.toFixed(5), peak: +peak.toFixed(5),
+             rmsDb: +db(rms).toFixed(1), peakDb: +db(peak).toFixed(1) };
+  },
+
+  canvas() { return document.querySelector("#game canvas") || document.querySelector("canvas"); },
+
+  // Screenshot straight off the emulator canvas and POST it to the harness, so
+  // the file lands in shots/web/ without anything touching the desktop.
+  async shot(name) {
+    const c = this.canvas();
+    if (!c) return "no canvas";
+    // toDataURL/drawImage on this canvas return a blank frame: the context has
+    // no preserveDrawingBuffer, so the only reliable read is glReadPixels
+    // straight out of the back buffer (which does survive here, because a hidden
+    // page never composites and therefore never clears it).  GL's origin is
+    // bottom-left, so the rows come back flipped.
+    const gl = c.getContext("webgl2") || c.getContext("webgl");
+    if (!gl) return "no gl context";
+    const vp = this.viewport;
+    const x = vp ? vp.x : 0, y = vp ? vp.y : 0;
+    const w = vp ? vp.w : gl.drawingBufferWidth, h = vp ? vp.h : gl.drawingBufferHeight;
+    const prev = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const px = new Uint8Array(w * h * 4);
+    gl.readPixels(x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, prev);
+
+    const off = document.createElement("canvas");
+    off.width = w; off.height = h;
+    const ctx2 = off.getContext("2d");
+    const img = ctx2.createImageData(w, h);
+    for (let row = 0; row < h; row++) {
+      const src = (h - 1 - row) * w * 4;
+      img.data.set(px.subarray(src, src + w * 4), row * w * 4);
+    }
+    for (let i = 3; i < img.data.length; i += 4) img.data[i] = 255;
+    ctx2.putImageData(img, 0, 0);
+    const dataUrl = off.toDataURL("image/png");
+    await fetch("/shot?name=" + encodeURIComponent(name), { method: "POST", body: dataUrl });
+    return name + " (" + c.width + "x" + c.height + ")";
+  },
+
+  log(s) { return fetch("/log", { method: "POST", body: String(s) }).then(() => "logged"); },
+};
+
+// ---- EmulatorJS --------------------------------------------------------------
+window.EJS_player = "#game";
+window.EJS_gameUrl = "/rom.nds";
+// desmume2015 rather than melonds: the melonds core wants real DS BIOS and
+// firmware dumps and silently never renders a frame without them, while
+// desmume2015 boots the ROM directly.
+window.EJS_core = (new URLSearchParams(location.search).get("core")) || "desmume2015";
+window.EJS_pathtodata = "https://cdn.emulatorjs.org/stable/data/";
+window.EJS_startOnLoaded = true;
+window.EJS_volume = 1.0;
+window.EJS_gameName = "th06ds";
+window.EJS_DEBUG_XX = false;
+window.EJS_ready = function () {
+  window.th.ready = true;
+  document.getElementById("hud").textContent = "ready";
+};
+window.EJS_onGameStart = function () {
+  window.th.ready = true;
+  document.getElementById("hud").textContent = "running";
+  // The core sets its GL viewport to 400x600 inside an 800x600 surface (its
+  // default window), but a hidden page never triggers EmulatorJS's resize, so
+  // the drawing buffer stays at the canvas default of 300x150 and the frame is
+  // clipped.  Match the buffer to what the core thinks it has -- once, at start:
+  // resizing later throws away the buffer and the core does not repaint.
+  const c = window.th.canvas();
+  if (c) { c.width = 800; c.height = 600; }
+};
+// The DS screen inside that surface, for cropping screenshots.
+window.th.viewport = { x: 200, y: 0, w: 400, h: 600 };
+</script>
+<script src="https://cdn.emulatorjs.org/stable/data/loader.js"></script>
+</body>
+</html>

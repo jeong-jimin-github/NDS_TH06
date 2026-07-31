@@ -1,0 +1,44 @@
+# Build outputs
+build/
+*.o
+*.d
+*.elf
+*.nds
+*.map
+*.lst
+
+# Extracted / converted game assets (user-specific, not redistributable)
+nitrofiles/anm/
+nitrofiles/bg/
+nitrofiles/bgm/
+nitrofiles/ecl/
+nitrofiles/end/
+nitrofiles/msg/
+nitrofiles/rpy/
+nitrofiles/snd/
+nitrofiles/std/
+nitrofiles/tex/
+nitrofiles/txt/
+nitrofiles/ui/
+
+# Work directory (raw extracted data)
+work/
+
+# Screenshots (development captures)
+shots/
+
+# Editor / IDE
+.claude/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Python
+__pycache__/
+*.pyc
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
