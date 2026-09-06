@@ -10,6 +10,12 @@ control reference, a live status panel and port-specific buttons.
 No game assets are redistributed. The build converts data out of **your own EoSD
 install**.
 
+<p align="center">
+  <img src="docs/images/th06ds_gameplay.png" alt="th06ds gameplay running on melonDS" width="380" />
+  &nbsp;&nbsp;
+  <img src="docs/images/th06ds_title.png" alt="th06ds title screen on melonDS" width="380" />
+</p>
+
 ---
 
 ## Current state
