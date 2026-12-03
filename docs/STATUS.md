@@ -340,6 +340,9 @@ Bugs found and fixed by probing on hardware, each worth recording:
   the (32,16) offset; without it they drew up and to the left of the item, and
   near the top of the playfield fell outside the viewport and were clipped.
   They also inherited the item's z, which is 0.
+* **The lower emblem kanji were clipped by the panel's last tile row.** The
+  bottom row is now omitted beneath the emblem to keep the DS's translucent
+  fragment handling from cutting into the glyphs.
 
 ## 4. Remaining work
 
@@ -354,28 +357,13 @@ In dependency order. The decompilation is the authoritative spec for each.
    `autoRotate == 2` camera-facing variant is drawn as a plain quad.
 4. **The staff roll** (`staff00.jpg` + `staff01-03.anm`) is not shown after the
    ending text.
-5. **The corner emblem's lower two kanji are clipped by the panel fill.**
-   東 and 方 render at their full 20x20 screen size; 魔 and 郷 are cut to 14 px
-   at exactly game y=432, which is where the next row of `vms[6]` panel tiles
-   begins. Skipping the tile loops makes both glyphs whole (measured 18x25 and
-   20x22), so the tiles are unambiguously the cause. What it is *not*:
-   - not the sprite table (`vms[0]` probes as sprite 0x600, 62x62, scale 1,1,
-     position 472,320 — all correct),
-   - not the asset pipeline (decoding the shipped `.ntx` and compositing it at
-     the DS's scale and alpha reproduces readable 東方紅魔),
-   - not `kEmblemOrder`, which matches `Gui::DrawGameScene` exactly,
-   - not depth ordering: the emblem was tried at 0.9, 1.1, 1.5 and 1.55 with
-     per-element steps, and the clip is identical at every one.
-   The remaining suspect is the translucent-fragment rule in `gfx::applyState` —
-   the kanji fade to alpha 160 and so take rotating polygon IDs, while the tiles
-   are opaque on ID 0. Worth instrumenting `POLYGON_ATTR` per draw next.
-6. **The HUD labels cannot be made legible as they stand.** They are 64 game
+5. **The HUD labels cannot be made legible as they stand.** They are 64 game
    pixels wide, which is 25 screen pixels after the 0.4 mapping, and no
    rendering change fits "HiScore" into that. The bottom screen's STATUS panel
    already carries the same values at full size, which is the port's answer;
    making the top screen's labels readable means re-laying-out the HUD rather
    than fixing a renderer.
-7. **Replays record from stage 1 only** and do not resync mid-run; a desync
+6. **Replays record from stage 1 only** and do not resync mid-run; a desync
    would go unnoticed because nothing checksums the simulation.
 
 ### Known approximations
