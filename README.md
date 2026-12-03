@@ -47,7 +47,21 @@ See [docs/STATUS.md](docs/STATUS.md) for measurements and the remaining plan.
 
 ## Building
 
-### 1. Toolchain
+### Windows build wizard
+
+1. Install [devkitPro](https://github.com/devkitPro/installer/releases/latest) and select Nintendo DS development. Use a location such as `C:\devkitPro` with no spaces.
+2. Download `TH06DS-Build-Wizard-win-x64.zip` from a [GitHub release](https://github.com/jeong-jimin-github/NDS_TH06/releases). Extract the whole ZIP and open `TH06DS-Build-Wizard.exe`.
+3. Choose your TH06 installation and the folder where you want to save the ROM. Confirm the devkitPro folder and click **ROM 빌드**. The wizard saves `th06ds.nds` and a build log in the output folder.
+
+The wizard includes Python, the converters, the build sources, and a Japanese fallback font. It checks the six original archives, then builds the ROM locally. Keep the original `bgm/th06_NN.wav` files under the game's `bgm` folder to include the music.
+
+### Automatic builds and releases
+
+Every branch or tag push runs the Windows packaging job and the Nintendo DS build. When both jobs succeed, Actions publishes a prerelease with the Windows wizard ZIP and `th06ds-no-assets.nds`. The latter is a compilation check without game data. Use the wizard and your own TH06 installation to produce a playable ROM.
+
+### Manual build
+
+#### 1. Toolchain
 
 ```bash
 pacman -S --needed nds-dev
@@ -57,7 +71,7 @@ pacman -S --needed nds-dev
 
 Host-side converters need Python 3.10+ with `pillow` and `numpy`.
 
-### 2. Extract and convert your EoSD data
+#### 2. Extract and convert your EoSD data
 
 ```bash
 cd tools
@@ -65,13 +79,18 @@ py -3.12 extract_all.py "G:\TH06" ../work/raw
 py -3.12 build_assets.py ../work/raw ../nitrofiles
 py -3.12 build_ui.py ../nitrofiles
 py -3.12 build_sound.py ../work/raw ../nitrofiles "G:\TH06"
+py -3.12 build_musicdb.py
+py -3.12 build_msgfont.py
+cd ..
 ```
 
 `extract_all.py` unpacks the six PBG3 archives (`MD/IN/TL/CM/ST/ED.DAT`) and
 verifies every entry's checksum. `build_sound.py` also reads `bgm/th06_NN.wav`
 and `th06_NN.pos` for the music and its loop points.
 
-### 3. Build the ROM
+`build_msgfont.py` needs a Japanese Windows font such as MS Gothic, Meiryo, or Yu Gothic.
+
+#### 3. Build the ROM
 
 ```bash
 ./scripts/build.ps1
@@ -79,7 +98,7 @@ and `th06_NN.pos` for the music and its loop points.
 
 Produces `th06ds.nds` (~17 MiB, mostly music).
 
-### 4. Run
+#### 4. Run
 
 ```bash
 ./scripts/bind_keys.ps1

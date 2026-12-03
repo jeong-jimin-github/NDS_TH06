@@ -179,8 +179,7 @@ def convert(im: Image.Image) -> bytes:
     return bytes(out)
 
 
-def main() -> None:
-    out_dir = sys.argv[1] if len(sys.argv) > 1 else "../nitrofiles"
+def build_ui(out_dir: str, preview: str | None = None) -> None:
     os.makedirs(os.path.join(out_dir, "ui"), exist_ok=True)
     im = render()
     blob = convert(im)
@@ -190,7 +189,13 @@ def main() -> None:
     ntiles = struct.unpack_from("<H", blob, 4)[0]
     print(f"{path}: {len(blob)} bytes, {ntiles} unique tiles "
           f"({ntiles * 32 / 1024:.1f} KiB of tile data)")
-    im.convert("RGB").resize((512, 384), Image.NEAREST).save("../shots/ui_preview.png")
+    if preview:
+        os.makedirs(os.path.dirname(preview), exist_ok=True)
+        im.convert("RGB").resize((512, 384), Image.NEAREST).save(preview)
+
+
+def main() -> None:
+    build_ui(sys.argv[1] if len(sys.argv) > 1 else "../nitrofiles", "../shots/ui_preview.png")
 
 
 if __name__ == "__main__":

@@ -5,10 +5,19 @@ from __future__ import annotations
 import hashlib
 import os
 import sys
+from pathlib import PureWindowsPath
 
 from pbg3 import Pbg3Archive
 
 ARCHIVES = ["MD", "IN", "TL", "CM", "ST", "ED"]
+
+
+def find_archive(game_dir: str, name: str) -> str:
+    for filename in (f"{name}.DAT", f"紅魔郷{name}.DAT"):
+        path = os.path.join(game_dir, filename)
+        if os.path.isfile(path):
+            return path
+    raise FileNotFoundError(f"{name}.DAT (or 紅魔郷{name}.DAT) in {game_dir}")
 
 
 def main(game_dir: str, out_dir: str) -> None:
@@ -16,11 +25,12 @@ def main(game_dir: str, out_dir: str) -> None:
     seen: dict[str, str] = {}
     total = 0
     for name in ARCHIVES:
-        path = os.path.join(game_dir, f"{name}.DAT")
-        if not os.path.exists(path):
-            path = os.path.join(game_dir, f"紅魔郷{name}.DAT")
-        ar = Pbg3Archive(path)
+        ar = Pbg3Archive(find_archive(game_dir, name))
         for i, e in enumerate(ar.entries):
+            if (not e.filename or e.filename in (".", "..")
+                    or any(c in e.filename for c in "\\/:")
+                    or PureWindowsPath(e.filename).is_reserved()):
+                raise ValueError(f"{ar.path}: invalid archive filename {e.filename!r}")
             data = ar.read(i)
             total += len(data)
             digest = hashlib.sha1(data).hexdigest()

@@ -32,16 +32,13 @@ ATLAS_W = 512
 ATLAS_H = 256
 NTX_FMT_PAL16 = 3
 
-FONT_CANDIDATES = [
-    r"C:\Windows\Fonts\msgothic.ttc",
-    r"C:\Windows\Fonts\meiryo.ttc",
-    r"C:\Windows\Fonts\YuGothR.ttc",
-    r"C:\Windows\Fonts\NotoSansJP-VF.ttf",
-]
-
-
-def pick_font(size: int):
-    for path in FONT_CANDIDATES:
+def pick_font(size: int, fallback: str | None = None):
+    fonts = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
+    candidates = [os.path.join(fonts, name) for name in
+                  ("msgothic.ttc", "meiryo.ttc", "YuGothR.ttc", "NotoSansJP-VF.ttf")]
+    if fallback:
+        candidates.append(fallback)
+    for path in candidates:
         if os.path.exists(path):
             try:
                 return ImageFont.truetype(path, size), path
@@ -50,9 +47,8 @@ def pick_font(size: int):
     raise RuntimeError("no Japanese font found")
 
 
-def main() -> None:
-    msg_dir = sys.argv[1] if len(sys.argv) > 1 else "../nitrofiles/msg"
-    out_dir = sys.argv[2] if len(sys.argv) > 2 else "../nitrofiles/ui"
+def build_msgfont(msg_dir: str, out_dir: str, fallback_font: str | None = None,
+                  preview: str | None = None) -> None:
     os.makedirs(out_dir, exist_ok=True)
 
     root = os.path.dirname(msg_dir)
@@ -104,7 +100,7 @@ def main() -> None:
     if len(coded) > cols * rows:
         raise RuntimeError(f"{len(coded)} glyphs exceed the {cols * rows}-cell atlas")
 
-    font, font_path = pick_font(CELL)
+    font, font_path = pick_font(CELL, fallback_font)
     img = Image.new("L", (ATLAS_W, ATLAS_H), 0)
     d = ImageDraw.Draw(img)
     for i, (_, c) in enumerate(coded):
@@ -154,7 +150,15 @@ def main() -> None:
     print(f"font: {os.path.basename(font_path)} @ {CELL}px")
     print(f"{ntx_path}: {len(out):,} B, {len(coded)} glyphs in {cols}x{rows} cells")
     print(f"{idx_path}: {len(idx_blob)} B")
-    img.point(lambda v: 255 - v).save("../shots/msgfont_preview.png")
+    if preview:
+        os.makedirs(os.path.dirname(preview), exist_ok=True)
+        img.point(lambda v: 255 - v).save(preview)
+
+
+def main() -> None:
+    build_msgfont(sys.argv[1] if len(sys.argv) > 1 else "../nitrofiles/msg",
+                  sys.argv[2] if len(sys.argv) > 2 else "../nitrofiles/ui",
+                  preview="../shots/msgfont_preview.png")
 
 
 if __name__ == "__main__":

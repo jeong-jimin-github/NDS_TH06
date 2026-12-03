@@ -234,9 +234,7 @@ def copy_scripts(raw: str, out: str) -> int:
     return total
 
 
-def main() -> None:
-    raw = sys.argv[1] if len(sys.argv) > 1 else "../work/raw"
-    out = sys.argv[2] if len(sys.argv) > 2 else "../nitrofiles"
+def build_assets(raw: str, out: str) -> None:
     print("converting sprite sheets and animation scripts...")
     stats = convert_anms(raw, out)
     print("converting full-screen backdrops...")
@@ -251,6 +249,11 @@ def main() -> None:
     print(f"  {'':>4} scripts    {sc:>9,} B")
     tot = stats.get('tex_bytes', 0) + stats.get('anm_bytes', 0) + bg + sc
     print(f"  {'':>4} TOTAL      {tot:>9,} B  ({tot/1024/1024:.2f} MiB)")
+
+
+def main() -> None:
+    build_assets(sys.argv[1] if len(sys.argv) > 1 else "../work/raw",
+                 sys.argv[2] if len(sys.argv) > 2 else "../nitrofiles")
 
 
 if __name__ == "__main__":

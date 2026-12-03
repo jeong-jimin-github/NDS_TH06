@@ -203,12 +203,7 @@ def build_bgm(game_dir: str, raw: str, out: str, tracks: range) -> int:
     return total
 
 
-def main() -> None:
-    raw = sys.argv[1] if len(sys.argv) > 1 else "../work/raw"
-    out = sys.argv[2] if len(sys.argv) > 2 else "../nitrofiles"
-    game = sys.argv[3] if len(sys.argv) > 3 else r"G:\TH06"
-    only = sys.argv[4] if len(sys.argv) > 4 else "all"
-
+def build_sound(raw: str, out: str, game: str, only: str = "all") -> None:
     total = 0
     if only in ("all", "sfx"):
         print("encoding sound effects...")
@@ -218,6 +213,13 @@ def main() -> None:
         rng = range(1, 18)
         total += build_bgm(game, raw, out, rng)
     print(f"\naudio total {total:,} B ({total/1024/1024:.2f} MiB)")
+
+
+def main() -> None:
+    build_sound(sys.argv[1] if len(sys.argv) > 1 else "../work/raw",
+                sys.argv[2] if len(sys.argv) > 2 else "../nitrofiles",
+                sys.argv[3] if len(sys.argv) > 3 else r"G:\TH06",
+                sys.argv[4] if len(sys.argv) > 4 else "all")
 
 
 if __name__ == "__main__":

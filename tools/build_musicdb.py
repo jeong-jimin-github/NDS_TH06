@@ -24,10 +24,7 @@ import struct
 import sys
 
 
-def main() -> None:
-    src = sys.argv[1] if len(sys.argv) > 1 else "../nitrofiles/txt/musiccmt.txt"
-    out = sys.argv[2] if len(sys.argv) > 2 else "../nitrofiles/txt/music.db"
-
+def build_musicdb(src: str, out: str) -> None:
     raw = open(src, "rb").read().decode("cp932", errors="replace")
     # Blocks start at a @bgm/... line; keep them in file order.
     parts = re.split(r"^@bgm/th06_(\d+)\.mid\s*$", raw, flags=re.M)
@@ -71,6 +68,11 @@ def main() -> None:
     print(f"{out}: {count} tracks, {len(data):,} B")
     for n in range(1, min(count, 4) + 1):
         print(f"  {n:2d} {tracks.get(n, ('?', ''))[0]}")
+
+
+def main() -> None:
+    build_musicdb(sys.argv[1] if len(sys.argv) > 1 else "../nitrofiles/txt/musiccmt.txt",
+                  sys.argv[2] if len(sys.argv) > 2 else "../nitrofiles/txt/music.db")
 
 
 if __name__ == "__main__":
