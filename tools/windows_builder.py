@@ -34,7 +34,9 @@ TOOLCHAIN_FILES = (
     "devkitARM/ds_rules",
     "devkitARM/bin/arm-none-eabi-g++.exe",
     "libnds/include/nds.h",
+    "msys2/usr/bin/env.exe",
     "msys2/usr/bin/make.exe",
+    "msys2/usr/bin/sed.exe",
     "msys2/usr/bin/sh.exe",
     "tools/bin/ndstool.exe",
 )

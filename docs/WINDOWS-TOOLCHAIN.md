@@ -23,13 +23,15 @@ GitHub Actions verifies the SHA-256 of the [Windows toolchain snapshot](https://
 
 ## MSYS2 packages
 
-The wizard includes the shell, GNU Make, mkdir, rm and the DLLs they load. The
+The wizard includes the shell, GNU Make, sed, several Coreutils programs and
+the DLLs they load. The
 MSYS2 source packages below include the packaging recipe and applicable
 patches.
 
 - [Bash 5.2.037-2](https://repo.msys2.org/msys/sources/bash-5.2.037-2.src.tar.zst)
 - [Coreutils 8.32-5](https://repo.msys2.org/msys/sources/coreutils-8.32-5.src.tar.zst)
 - [GNU Make 4.4.1-2](https://repo.msys2.org/msys/sources/make-4.4.1-2.src.tar.zst)
+- [GNU sed 4.9-1](https://repo.msys2.org/msys/sources/sed-4.9-1.src.tar.zst)
 - [MSYS2 runtime 3.6.1-4](https://repo.msys2.org/msys/sources/msys2-runtime-3.6.1-4.src.tar.zst)
 - [Gettext 0.22.5-1](https://repo.msys2.org/msys/sources/gettext-0.22.5-1.src.tar.zst)
 - [Libiconv 1.18-1](https://repo.msys2.org/msys/sources/libiconv-1.18-1.src.tar.zst)

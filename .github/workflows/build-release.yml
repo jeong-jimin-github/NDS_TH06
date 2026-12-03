@@ -74,14 +74,20 @@ jobs:
           }
       - name: Bundle the portable devkitPro tools
         run: |
-          $archive = Join-Path $env:RUNNER_TEMP 'devkitPro-nds-win-x64-r68-1.zip'
-          $url = 'https://github.com/jeong-jimin-github/NDS_TH06/releases/download/windows-devkitpro-r68-1/devkitPro-nds-win-x64-r68-1.zip'
-          curl.exe --fail --silent --show-error --location --retry 3 --max-time 180 --output $archive $url
-          if ($LASTEXITCODE -ne 0) { throw 'Downloading the pinned devkitPro archive failed.' }
-          if ((Get-FileHash $archive).Hash -ne '3c0a3d2998122747e41afdcef49383ac6b065620fe0e40645ce465402c7a59d1') {
-            throw 'The devkitPro archive did not match the pinned checksum.'
+          $release = 'https://github.com/jeong-jimin-github/NDS_TH06/releases/download/windows-devkitpro-r68-1'
+          $archives = @{
+            'devkitPro-nds-win-x64-r68-1.zip' = '3c0a3d2998122747e41afdcef49383ac6b065620fe0e40645ce465402c7a59d1'
+            'devkitPro-msys-shell-tools-r68-1.zip' = '571e3019121a7603c6e20fbf9074750b74364b50a16350668873a1326b77c442'
           }
-          Expand-Archive -LiteralPath $archive -DestinationPath dist/TH06DS-Build-Wizard
+          foreach ($name in $archives.Keys) {
+            $archive = Join-Path $env:RUNNER_TEMP $name
+            curl.exe --fail --silent --show-error --location --retry 3 --max-time 180 --output $archive "$release/$name"
+            if ($LASTEXITCODE -ne 0) { throw "Downloading $name failed." }
+            if ((Get-FileHash $archive).Hash -ne $archives[$name]) {
+              throw "$name did not match the pinned checksum."
+            }
+            Expand-Archive -LiteralPath $archive -DestinationPath dist/TH06DS-Build-Wizard -Force
+          }
       - name: Check that the packaged wizard opens
         run: |
           $wizard = Start-Process 'dist/TH06DS-Build-Wizard/TH06DS-Build-Wizard.exe' -PassThru
