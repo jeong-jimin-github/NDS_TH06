@@ -38,3 +38,9 @@ patches.
 
 License texts are included in the licenses directory and in the source
 distributions.
+
+## Steam converters
+
+The wizard includes [python-zstandard 0.25.0](https://pypi.org/project/zstandard/0.25.0/) and the upstream [vgmstream r2168 for Windows](https://github.com/vgmstream/vgmstream/releases/tag/r2168). The decoder's license and its bundled library licenses are under `vgmstream/` in the wizard ZIP.
+
+Sources are available from [vgmstream](https://github.com/vgmstream/vgmstream/tree/r2168), [FFmpeg](https://ffmpeg.org/download.html#get-sources), [Xiph](https://downloads.xiph.org/releases/) and [mpg123](https://www.mpg123.de/download.shtml). The [decoder build configuration](https://github.com/vgmstream/vgmstream/blob/r2168/ext_libs/extra/ffmpeg_options.txt) is published alongside the decoder source.

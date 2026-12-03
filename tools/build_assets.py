@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import glob
 import os
+from pathlib import Path
+import re
 import shutil
 import struct
 import sys
@@ -51,7 +53,16 @@ def to_fixed(v: float) -> int:
     return x & 0xFFFFFFFF
 
 
-def load_planes(raw: str, colour_name: str, alpha_name: str | None,
+def _raw_files(raw: str) -> dict[str, Path]:
+    return {path.name.casefold(): path for path in Path(raw).iterdir() if path.is_file()}
+
+
+def _image_file(files: dict[str, Path], name: str) -> Path | None:
+    filename = name.replace("\\", "/").rsplit("/", 1)[-1].casefold()
+    return files.get(filename) or files.get(Path(filename).with_suffix(".dds").name)
+
+
+def load_planes(files: dict[str, Path], colour_name: str, alpha_name: str | None,
                 declared: tuple[int, int] | None = None):
     """Load a sheet's colour plane and, if present, its separate alpha plane.
 
@@ -59,17 +70,20 @@ def load_planes(raw: str, colour_name: str, alpha_name: str | None,
     declares; D3D rescaled them on load, so do the same here or the sprite
     rectangles will not line up.
     """
-    cpath = os.path.join(raw, os.path.basename(colour_name))
-    im = Image.open(cpath)
+    cpath = _image_file(files, colour_name)
+    if cpath is None:
+        raise FileNotFoundError(f"Missing ANM texture {colour_name}")
+    with Image.open(cpath) as color:
+        im = color.convert("RGBA" if "A" in color.getbands() or "transparency" in color.info else "RGB")
     if declared and im.size != declared:
-        im = im.convert("RGBA" if im.mode in ("RGBA", "LA") else "RGB")
         im = im.resize(declared, Image.BOX)
     rgb = np.asarray(im.convert("RGB"))
     alpha = None
     if alpha_name:
-        apath = os.path.join(raw, os.path.basename(alpha_name))
-        if os.path.exists(apath):
-            a = Image.open(apath).convert("L")
+        apath = _image_file(files, alpha_name)
+        if apath is not None:
+            with Image.open(apath) as source:
+                a = source.convert("L")
             if a.size != im.size:
                 a = a.resize(im.size, Image.BOX)
             alpha = np.asarray(a)
@@ -153,11 +167,16 @@ def convert_anms(raw: str, out: str) -> dict[str, int]:
     os.makedirs(os.path.join(out, "anm"), exist_ok=True)
     stats: dict[str, int] = {}
     tex_written: dict[str, int] = {}
+    files = _raw_files(raw)
 
-    for path in sorted(glob.glob(os.path.join(raw, "*.anm"))):
-        stem = os.path.splitext(os.path.basename(path))[0]
-        with open(path, "rb") as f:
-            entries = anmlib.parse(f.read())
+    for name, path in sorted(files.items()):
+        if not name.endswith(".anm"):
+            continue
+        stem = Path(name).stem
+        try:
+            entries = anmlib.parse(path.read_bytes())
+        except (ValueError, struct.error) as exc:
+            raise ValueError(f"{path.name}: unsupported or damaged ANM data: {exc}") from exc
         if len(entries) != 1:
             print(f"  !! {stem}: {len(entries)} entries, only the first is used")
         e = entries[0]
@@ -166,11 +185,11 @@ def convert_anms(raw: str, out: str) -> dict[str, int]:
         tex_stem = ""
         scale_div = DEFAULT_SCALE_DIV
         if e.name and e.name != "@":
-            tex_stem = os.path.splitext(os.path.basename(e.name))[0]
+            tex_stem = Path(e.name.replace("\\", "/")).stem.casefold()
             scale_div = SHEET_SCALE_DIV.get(tex_stem, DEFAULT_SCALE_DIV)
             ntx_path = os.path.join(out, "tex", tex_stem + ".ntx")
             if tex_stem not in tex_written:
-                rgb, alpha = load_planes(raw, e.name, e.alpha_name, (e.width, e.height))
+                rgb, alpha = load_planes(files, e.name, e.alpha_name, (e.width, e.height))
                 rects = [(int(s.x), int(s.y), int(s.w), int(s.h)) for s in e.sprites]
                 ck = e.color_key & 0xFFFFFF if (e.color_key >> 24) else None
                 bands = texconv.convert_sheet(rgb, alpha, rects, scale_div=scale_div,
@@ -186,7 +205,7 @@ def convert_anms(raw: str, out: str) -> dict[str, int]:
             else:
                 # Shared sheet (e.g. title01s reuses title01's alpha plane): we
                 # still need band geometry to place sprites, so recompute it.
-                rgb, alpha = load_planes(raw, e.name, e.alpha_name, (e.width, e.height))
+                rgb, alpha = load_planes(files, e.name, e.alpha_name, (e.width, e.height))
                 rects = [(int(s.x), int(s.y), int(s.w), int(s.h)) for s in e.sprites]
                 ck = e.color_key & 0xFFFFFF if (e.color_key >> 24) else None
                 bands = texconv.convert_sheet(rgb, alpha, rects, scale_div=scale_div,
@@ -201,12 +220,18 @@ def convert_anms(raw: str, out: str) -> dict[str, int]:
 
 
 def convert_backdrops(raw: str, out: str) -> int:
-    """Full-screen JPG backdrops -> a single 256x256 PAL256 texture each."""
+    """Convert disc JPG and Steam DDS backdrops to DS textures."""
     os.makedirs(os.path.join(out, "bg"), exist_ok=True)
+    files = _raw_files(raw)
+    backdrops = {Path(name).stem: path for name, path in files.items() if name.endswith(".jpg")}
+    for name, path in files.items():
+        if re.fullmatch(r"(title00|select00|result|end\d{2}[a-z]?|staff00)\.dds", name):
+            backdrops.setdefault(Path(name).stem, path)
+
     total = 0
-    for path in sorted(glob.glob(os.path.join(raw, "*.jpg"))):
-        stem = os.path.splitext(os.path.basename(path))[0]
-        im = Image.open(path).convert("RGB")
+    for stem, path in sorted(backdrops.items()):
+        with Image.open(path) as source:
+            im = source.convert("RGB")
         # 640x480 (or 640x780 for the staff roll) squeezed onto the 256x192 screen
         target_h = round(im.height * 256 / im.width)
         im = im.resize((256, target_h), Image.BOX)

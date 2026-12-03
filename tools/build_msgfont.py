@@ -26,6 +26,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 import msg
+from build_musicdb import read_music_text
 
 CELL = 12          # glyph cell in texels; drawn 1:1 on the DS screen
 ATLAS_W = 512
@@ -71,8 +72,7 @@ def build_msgfont(msg_dir: str, out_dir: str, fallback_font: str | None = None,
                 continue
             chars.update(chunk.decode("cp932", "replace"))
     for p in sorted(glob.glob(os.path.join(root, "txt", "*.txt"))):
-        with open(p, "rb") as f:
-            chars.update(f.read().decode("cp932", "replace"))
+        chars.update(read_music_text(p))
 
     # The music room and ending screens label things in Latin, and the source
     # files only happen to contain a handful of ASCII letters, so include the

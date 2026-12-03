@@ -18,8 +18,11 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import shutil
 import struct
+import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import wave
 
 import numpy as np
@@ -51,6 +54,7 @@ INDEX_TABLE = [-1, -1, -1, -1, 2, 4, 6, 8]
 
 BGM_RATE = 16000
 SFX_RATE = 16384
+STEAM_LOOP_RATE = 44100
 
 
 def read_wav_mono(path: str) -> tuple[np.ndarray, int]:
@@ -67,6 +71,27 @@ def read_wav_mono(path: str) -> tuple[np.ndarray, int]:
     if ch > 1:
         s = s.reshape(-1, ch).astype(np.int32).mean(axis=1).astype(np.int16)
     return s, rate
+
+
+def read_bgm_mono(path: Path, decoder: Path | None) -> tuple[np.ndarray, int]:
+    if path.suffix.casefold() == ".wav":
+        return read_wav_mono(str(path))
+
+    command = str(decoder) if decoder is not None and decoder.is_file() else shutil.which("vgmstream-cli")
+    if command is None:
+        raise RuntimeError(f"{path.name}: vgmstream-cli is required to decode Opus/Ogg music.")
+
+    with TemporaryDirectory(prefix="th06ds-audio-") as folder:
+        wav = Path(folder) / "decoded.wav"
+        result = subprocess.run(
+            [command, "-i", "-W", "1", "-o", str(wav), str(path.resolve())],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        if result.returncode or not wav.is_file():
+            details = result.stderr.strip() or result.stdout.strip()
+            raise ValueError(f"{path.name}: vgmstream could not decode the audio. {details}")
+        return read_wav_mono(str(wav))
 
 
 def resample(s: np.ndarray, src_rate: int, dst_rate: int) -> np.ndarray:
@@ -174,33 +199,36 @@ def build_sfx(raw: str, out: str) -> int:
     return len(data)
 
 
-def build_bgm(game_dir: str, raw: str, out: str, tracks: range) -> int:
+def build_bgm(game_dir: str, raw: str, out: str, tracks: range, decoder: Path | None = None) -> int:
     os.makedirs(os.path.join(out, "bgm"), exist_ok=True)
     music = bgm_files(game_dir)
     total = 0
     for i in tracks:
         stem = f"th06_{i:02d}"
-        wav = music.get(stem + ".wav")
-        if wav is None:
+        track = music.get(stem + ".wav") or music.get(stem + ".opus") or music.get(stem + ".ogg")
+        if track is None:
             print(f"  th06_{i:02d}: missing, skipped")
             continue
-        s, rate = read_wav_mono(str(wav))
+        s, rate = read_bgm_mono(track, decoder)
         loop_start = loop_end = 0
         loop_name = stem + ".pos"
         pos = Path(raw) / loop_name
         sidecar = music.get(loop_name)
-        if not pos.is_file() and sidecar is not None and sidecar.parent == wav.parent:
+        if not pos.is_file() and sidecar is not None and sidecar.parent == track.parent:
             pos = sidecar
         if pos.is_file():
             with open(pos, "rb") as f:
                 loop_start, loop_end = struct.unpack("<2I", f.read(8))
-        # .pos holds loop points as source-rate sample indices
-        ls = int(loop_start * BGM_RATE / rate)
-        le = int(loop_end * BGM_RATE / rate)
+        # Steam's Opus loop positions retain their original 44.1 kHz units.
+        loop_rate = rate if track.suffix.casefold() == ".wav" else STEAM_LOOP_RATE
+        ls = loop_start * BGM_RATE // loop_rate
+        le = loop_end * BGM_RATE // loop_rate
         s = resample(s, rate, BGM_RATE)
         s = normalise(s)
         if le <= 0 or le > len(s):
             le = len(s)
+        if ls >= le:
+            ls = 0
         body = adpcm_encode(s[:le])
         blob = struct.pack("<4sIIII", b"ADP1", BGM_RATE, le, ls, le) + body
         path = os.path.join(out, "bgm", f"th06_{i:02d}.adp")
@@ -212,7 +240,8 @@ def build_bgm(game_dir: str, raw: str, out: str, tracks: range) -> int:
     return total
 
 
-def build_sound(raw: str, out: str, game: str, only: str = "all") -> None:
+def build_sound(raw: str, out: str, game: str, only: str = "all", *,
+                decoder: Path | None = None) -> None:
     total = 0
     if only in ("all", "sfx"):
         print("encoding sound effects...")
@@ -220,7 +249,7 @@ def build_sound(raw: str, out: str, game: str, only: str = "all") -> None:
     if only in ("all", "bgm"):
         print("encoding music...")
         rng = range(1, 18)
-        total += build_bgm(game, raw, out, rng)
+        total += build_bgm(game, raw, out, rng, decoder)
     print(f"\naudio total {total:,} B ({total/1024/1024:.2f} MiB)")
 
 

@@ -57,13 +57,17 @@ def validated_archives(location: str | Path) -> dict[str, Path]:
     if missing:
         raise FileNotFoundError(f"Missing TH06 archives in {root}: {', '.join(missing)}")
 
-    for name in ARCHIVES:
-        path = paths[name]
-        with path.open("rb") as archive:
-            magic = archive.read(4)
-        if magic != b"PBG3":
-            raise ValueError(f"{path.name}: unsupported archive header {magic!r}. Expected PBG3.")
+    for path in paths.values():
+        archive_format(path)
     return paths
+
+
+def archive_format(path: Path) -> bytes:
+    with path.open("rb") as archive:
+        magic = archive.read(4)
+    if magic not in (b"PBG3", b"PKGL"):
+        raise ValueError(f"{path.name}: unsupported archive header {magic!r}. Expected PBG3 or PKGL.")
+    return magic
 
 
 def bgm_files(location: str | Path) -> dict[str, Path]:

@@ -19,15 +19,24 @@ Output: nitrofiles/txt/music.db
 from __future__ import annotations
 
 import os
+from pathlib import Path
 import re
 import struct
 import sys
 
 
+def read_music_text(src: str) -> str:
+    data = Path(src).read_bytes()
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp932", errors="replace")
+
+
 def build_musicdb(src: str, out: str) -> None:
-    raw = open(src, "rb").read().decode("cp932", errors="replace")
+    raw = read_music_text(src)
     # Blocks start at a @bgm/... line; keep them in file order.
-    parts = re.split(r"^@bgm/th06_(\d+)\.mid\s*$", raw, flags=re.M)
+    parts = re.split(r"^@bgm[/\\]th06_(\d+)\.(?:mid|wav|opus|ogg)[^\S\n]*$", raw, flags=re.M | re.I)
     # parts = [preamble, "01", body, "02", body, ...]
     tracks: dict[int, tuple[str, str]] = {}
     for i in range(1, len(parts) - 1, 2):

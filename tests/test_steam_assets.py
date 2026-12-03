@@ -1,0 +1,62 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from PIL import Image
+
+from build_assets import load_planes
+from build_musicdb import build_musicdb
+from extract_all import _flat_name
+from game_source import archive_format
+from pkgl import PkglArchive
+
+
+# thdat-nc packed two synthetic files into th06MD.dat. The index uses that basename.
+_ARCHIVE = bytes.fromhex(
+    "504b474c590000000b61f0fdfe534b4b2d528896036bb73f0a61809291535b492d528896036b833f6"
+    "e00f4f3be3653284022e4f32d1feb4b0a61f0fdfe532e492d528896036b963f0a61809291538b492d"
+    "528896036b9a3f7a0de1fbff7d492043000000000000000000000000000000e7791233b57449c7d"
+    "2383ab525e358a7e2af51afa6672171ff4cc7b5258c38ca5a94080d000000000000000000000000"
+    "bba94ebaf400"
+)
+
+
+class SteamAssetTests(unittest.TestCase):
+    def test_pkgl_reads_compressed_and_plain_entries(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "th06MD.dat")
+            path.write_bytes(_ARCHIVE)
+            self.assertEqual(archive_format(path), b"PKGL")
+            archive = PkglArchive(path)
+            self.assertEqual([entry.filename for entry in archive.entries], ["data/example.txt", "plain.bin"])
+            self.assertEqual(archive.read(0), b"steam-classic-test\n" * 32)
+            self.assertEqual(archive.read(1), b"test!")
+
+    def test_pkgl_rejects_payload_past_eof(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "th06MD.dat")
+            path.write_bytes(_ARCHIVE[:-2])
+            with self.assertRaisesRegex(ValueError, "invalid PKGL payload"):
+                PkglArchive(path)
+
+    def test_pkgl_flattens_only_safe_paths(self):
+        self.assertEqual(_flat_name("data/sprites/atlas.dds", nested=True), "atlas.dds")
+        for name in ("../a.bin", "/a.bin", "data/../a.bin", "C:/a.bin", "a.bin:stream", "data/CON.txt"):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "invalid archive filename"):
+                _flat_name(name, nested=True)
+
+    def test_dds_is_available_for_anm_references_to_old_images(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "sheet.dds")
+            Image.new("RGBA", (4, 4), (20, 40, 60, 123)).save(path)
+            rgb, alpha = load_planes({"sheet.dds": path}, "data/sheet.bmp", None, (2, 2))
+            self.assertEqual(rgb.shape, (2, 2, 3))
+            self.assertEqual(int(alpha[0, 0]), 123)
+
+    def test_music_labels_accept_opus_and_utf8(self):
+        with tempfile.TemporaryDirectory() as folder:
+            text = Path(folder, "musiccmt.txt")
+            db = Path(folder, "music.db")
+            text.write_text("@bgm/th06_01.opus\nテスト\nComment\n", encoding="utf-8")
+            build_musicdb(str(text), str(db))
+            self.assertIn("テスト".encode("cp932"), db.read_bytes())

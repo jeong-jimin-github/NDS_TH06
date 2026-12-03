@@ -182,7 +182,7 @@ def build(game: Path, output: Path, toolchain: Path, events: Queue) -> None:
                     build_msgfont(str(data / "msg"), str(data / "ui"), str(APP_DIR / "NotoSansJP.ttf"))
 
                     log.stage(2, "음악과 효과음 변환")
-                    build_sound(raw, str(data), str(game))
+                    build_sound(raw, str(data), str(game), decoder=APP_DIR / "vgmstream" / "vgmstream-cli.exe")
 
                     log.stage(3, "Nintendo DS ROM 빌드")
                     copy_build_sources(workspace, SOURCE_DIR)

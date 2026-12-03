@@ -53,10 +53,15 @@ jobs:
           python-version: '3.12'
           architecture: x64
       - name: Package Windows build wizard
+        env:
+          PYTHONPATH: tools
+          PYTHONIOENCODING: utf-8
         run: |
-          python -m pip install --only-binary=:all: numpy==2.4.6 pillow==12.3.0 pyinstaller==6.22.3
+          python -m pip install --only-binary=:all: numpy==2.4.6 pillow==12.3.0 pyinstaller==6.22.3 zstandard==0.25.0
           if ($LASTEXITCODE -ne 0) { throw 'Installing build dependencies failed.' }
-          python -m PyInstaller --noconfirm --clean --windowed --name TH06DS-Build-Wizard tools/windows_builder.py
+          python -m unittest discover -s tests
+          if ($LASTEXITCODE -ne 0) { throw 'Asset converter tests failed.' }
+          python -m PyInstaller --noconfirm --clean --windowed --copy-metadata zstandard --name TH06DS-Build-Wizard tools/windows_builder.py
           if ($LASTEXITCODE -ne 0) { throw 'Packaging the wizard failed.' }
 
           $package = 'dist/TH06DS-Build-Wizard'
@@ -65,12 +70,29 @@ jobs:
           Copy-Item src "$package/source" -Recurse
           Copy-Item resources/icon.bmp "$package/source/resources"
           Copy-Item README.md "$package/README.md"
+          New-Item -ItemType Directory "$package/docs" | Out-Null
+          Copy-Item docs/WINDOWS-TOOLCHAIN.md "$package/docs"
           $fonts = 'https://raw.githubusercontent.com/google/fonts/66a36c8c94b1a5d992ee4e7f392fccfe4945767c/ofl/notosansjp'
           Invoke-WebRequest "$fonts/NotoSansJP%5Bwght%5D.ttf" -OutFile "$package/NotoSansJP.ttf"
           Invoke-WebRequest "$fonts/OFL.txt" -OutFile "$package/OFL-NotoSansJP.txt"
           if ((Get-FileHash "$package/NotoSansJP.ttf").Hash -ne 'c2f3b4d463500a2ddcd3849cded1fceeb9fd6d1c32e6cbecd568453ba50fc68f' -or
               (Get-FileHash "$package/OFL-NotoSansJP.txt").Hash -ne '1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9') {
             throw 'Noto Sans JP or its license did not match the pinned source.'
+          }
+          $vgmstream = Join-Path $env:RUNNER_TEMP 'vgmstream-win64.zip'
+          Invoke-WebRequest 'https://github.com/vgmstream/vgmstream/releases/download/r2168/vgmstream-win64.zip' -OutFile $vgmstream
+          if ((Get-FileHash $vgmstream).Hash -ne '692d45070852a35c1fa42726aa3c9de528e44eec925d37d99b1074256b99a229') {
+            throw 'The vgmstream archive did not match the pinned checksum.'
+          }
+          Expand-Archive -LiteralPath $vgmstream -DestinationPath "$package/vgmstream"
+          $licenseDir = "$package/vgmstream/licenses"
+          New-Item -ItemType Directory $licenseDir | Out-Null
+          $licenseBase = 'https://raw.githubusercontent.com/vgmstream/vgmstream/r2168/ext_libs/licenses'
+          foreach ($name in @('celt-0.11.0.COPYING', 'celt-0.6.1.COPYING',
+              'ffmpeg-9.0.2.COPYING.LGPLv2.1', 'ffmpeg-9.0.2.COPYING.LGPLv3',
+              'libogg-1.3.5.COPYING', 'libvorbis-1.3.7.COPYING', 'mpg123-1.33.7-COPYING',
+              'opus-1.6.1-COPYING', 'speex-1.2.1.COPYING')) {
+            Invoke-WebRequest "$licenseBase/$name" -OutFile "$licenseDir/$name"
           }
       - name: Bundle the portable devkitPro tools
         run: |
@@ -113,13 +135,24 @@ jobs:
           import shutil
           import sys
           from pathlib import Path
-          from struct import unpack_from
+          from struct import pack, unpack_from
           from tempfile import TemporaryDirectory
+          from build_sound import read_bgm_mono
           import windows_builder as wizard
 
           with TemporaryDirectory(prefix="TH06 zip \uD55C\uAE00 ") as unpacked, wizard.build_workspace() as stage:
               shutil.unpack_archive("TH06DS-Build-Wizard-win-x64.zip", unpacked)
               wizard.APP_DIR = Path(unpacked) / "TH06DS-Build-Wizard"
+              # Four synthetic Opus silence packets in a Nintendo Opus container.
+              frames = (pack(">I", 3) + pack("<I", 1) + bytes.fromhex("fcfffe")) * 4
+              header = pack("<IIBBHIIIIHHII", 0x80000001, 24, 0, 2, 11, 48000, 32, 0, 0,
+                            120, 0, 0x80000004, len(frames))
+              track = Path(unpacked) / "test.opus"
+              track.write_bytes(header + frames)
+              samples, rate = read_bgm_mono(track, wizard.APP_DIR / "vgmstream" / "vgmstream-cli.exe")
+              if (len(samples), rate) != (3720, 48000):
+                  raise SystemExit("The bundled Opus decoder returned unexpected audio")
+
               toolchain = Path(wizard.suggested_toolchain())
               if toolchain != wizard.APP_DIR / "devkitPro":
                   raise SystemExit("The packaged devkitPro was not detected")

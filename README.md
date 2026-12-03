@@ -54,7 +54,7 @@ See [docs/STATUS.md](docs/STATUS.md) for measurements and the remaining plan.
 
 The wizard automatically selects the bundled devkitPro tools. The ZIP also includes Python, the converters, the build sources, and a Japanese fallback font, so the build can run offline. Keep the original `bgm/th06_NN.wav` files under the game's `bgm` folder to include the music. See the [toolchain source and license notices](docs/WINDOWS-TOOLCHAIN.md).
 
-For [Steam Classic](https://store.steampowered.com/app/4924840/), use **Manage → Browse local files** and select the folder containing `th06c.exe`. You can also paste the executable path into the wizard or pass it to `extract_all.py`. The converter checks the DAT headers before starting. The supported inputs are PBG3 archives and WAV music, and compatibility with a retail Steam installation still needs verification.
+For [Steam Classic](https://store.steampowered.com/app/4924840/), use **Manage → Browse local files** and select the folder containing `th06c.exe`. The wizard can also take the executable path. It reads PKGL archives and DDS textures and includes a decoder for Opus and Ogg music. Converter tests use generated data. A build from a retail copy of Steam Classic still needs verification.
 
 ### Automatic builds and releases
 
@@ -72,7 +72,7 @@ pacman -S --needed nds-dev
 
 (devkitPro's pacman; the project needs `libnds`, `libfilesystem`, `libfat`, `ndstool`.)
 
-Host-side converters need Python 3.10+ with `pillow` and `numpy`.
+Host-side converters need Python 3.10+ with `pillow` and `numpy`. Install `zstandard` for compressed PKGL archives and put `vgmstream-cli` on `PATH` for Opus or Ogg tracks. The Windows wizard includes these dependencies.
 
 #### 2. Extract and convert your EoSD data
 
@@ -87,9 +87,7 @@ py -3.12 build_msgfont.py
 cd ..
 ```
 
-`extract_all.py` unpacks the six PBG3 archives (`MD/IN/TL/CM/ST/ED.DAT`) and
-verifies every entry's checksum. `build_sound.py` also reads `bgm/th06_NN.wav`
-and `th06_NN.pos` for the music and its loop points.
+`extract_all.py` reads the six `MD/IN/TL/CM/ST/ED` archives. It verifies checksums for PBG3 entries and validates the sizes of PKGL entries. `build_sound.py` searches `bgm` and `data/bgm` for `th06_NN` tracks and uses the matching `.pos` files for loop points.
 
 `build_msgfont.py` needs a Japanese Windows font such as MS Gothic, Meiryo, or Yu Gothic.
 
