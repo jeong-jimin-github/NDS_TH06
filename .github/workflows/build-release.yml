@@ -27,8 +27,10 @@ jobs:
               header = file.read(0x200)
           if len(header) != 0x200 or not all(unpack_from("<I", header, offset)[0] for offset in (0x2C, 0x3C)):
               raise SystemExit("Invalid Nintendo DS ROM header")
-          if any(unpack_from("<4I", header, 0x40)):
-              raise SystemExit("Release ROM must not contain a NitroFS file table")
+          # ndstool writes a root directory even when no files are packed.
+          fat_size, = unpack_from("<I", header, 0x4C)
+          if fat_size:
+              raise SystemExit("Release ROM must not contain NitroFS files")
           rom.rename("th06ds-no-assets.nds")
           PY
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
