@@ -38,6 +38,7 @@ jobs:
           name: nds-rom
           path: th06ds-no-assets.nds
           if-no-files-found: error
+          overwrite: true
 
   windows:
     if: github.event.deleted == false
@@ -92,6 +93,7 @@ jobs:
           name: windows-wizard
           path: TH06DS-Build-Wizard-win-x64.zip
           if-no-files-found: error
+          overwrite: true
 
   release:
     needs: [rom, windows]
