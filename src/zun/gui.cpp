@@ -121,6 +121,12 @@ void Gui::Draw(void)
     {
         for (int y = 0; y < 464; y += 32)
         {
+            // The bottom row starts at y=432 and clips the emblem's lower
+            // kanji on the DS. Leave the few tiles directly beneath it out.
+            if (y == 448 && x <= 512)
+            {
+                continue;
+            }
             vm->pos = fxVec3(fx(x), fx(y), GUI_Z_FRAME);
             g_AnmManager.DrawNoRotation(vm);
         }
