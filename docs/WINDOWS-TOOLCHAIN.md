@@ -5,6 +5,8 @@ the MSYS2 runtime used by the Makefile. The binaries are unmodified. The exact
 binary packages, checksums and extraction paths are recorded in
 [scripts/package_windows_toolchain.py](https://github.com/jeong-jimin-github/NDS_TH06/blob/main/scripts/package_windows_toolchain.py).
 
+GitHub Actions verifies the SHA-256 of the [Windows toolchain snapshot](https://github.com/jeong-jimin-github/NDS_TH06/releases/tag/windows-devkitpro-r68-1) before including it in each wizard ZIP. The packaging script can assemble the same toolchain from upstream on a machine with access to the devkitPro package server.
+
 ## devkitPro packages
 
 - devkitARM GCC 16.1.0 and the devkitPro patches [source](https://github.com/devkitPro/gcc/tree/devkitPro-gcc-16.1.0)

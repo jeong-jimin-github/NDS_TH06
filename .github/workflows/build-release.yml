@@ -74,10 +74,14 @@ jobs:
           }
       - name: Bundle the portable devkitPro tools
         run: |
-          python -m pip install --only-binary=:all: py7zr==1.1.4
-          if ($LASTEXITCODE -ne 0) { throw 'Installing the toolchain packaging dependency failed.' }
-          python scripts/package_windows_toolchain.py dist/TH06DS-Build-Wizard/devkitPro
-          if ($LASTEXITCODE -ne 0) { throw 'Bundling devkitPro failed.' }
+          $archive = Join-Path $env:RUNNER_TEMP 'devkitPro-nds-win-x64-r68-1.zip'
+          $url = 'https://github.com/jeong-jimin-github/NDS_TH06/releases/download/windows-devkitpro-r68-1/devkitPro-nds-win-x64-r68-1.zip'
+          curl.exe --fail --silent --show-error --location --retry 3 --max-time 180 --output $archive $url
+          if ($LASTEXITCODE -ne 0) { throw 'Downloading the pinned devkitPro archive failed.' }
+          if ((Get-FileHash $archive).Hash -ne '3c0a3d2998122747e41afdcef49383ac6b065620fe0e40645ce465402c7a59d1') {
+            throw 'The devkitPro archive did not match the pinned checksum.'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath dist/TH06DS-Build-Wizard
       - name: Check that the packaged wizard opens
         run: |
           $wizard = Start-Process 'dist/TH06DS-Build-Wizard/TH06DS-Build-Wizard.exe' -PassThru
