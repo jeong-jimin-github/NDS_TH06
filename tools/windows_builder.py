@@ -24,7 +24,8 @@ from build_msgfont import build_msgfont
 from build_musicdb import build_musicdb
 from build_sound import build_sound
 from build_ui import build_ui
-from extract_all import ARCHIVES, find_archive, main as extract_archives
+from extract_all import main as extract_archives
+from game_source import game_directory, validated_archives
 
 FROZEN = getattr(sys, "frozen", False)
 APP_DIR = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parents[1]
@@ -274,20 +275,13 @@ class Wizard:
     def start(self) -> None:
         try:
             if not self.game.get().strip() or not self.toolchain.get().strip() or not self.destination.get().strip():
-                raise ValueError("세 폴더를 모두 선택해 주세요.")
-            game = Path(self.game.get()).expanduser().resolve()
+                raise ValueError("TH06 설치 경로, devkitPro 폴더와 ROM 저장 폴더를 선택해 주세요.")
+            game = game_directory(Path(self.game.get().strip().strip('"')).expanduser()).resolve()
             toolchain = Path(self.toolchain.get()).expanduser().resolve()
             destination = Path(self.destination.get()).expanduser().resolve()
             if not game.is_dir() or not destination.is_dir():
                 raise ValueError("원본 폴더와 ROM 저장 폴더가 있는지 확인해 주세요.")
-            missing = []
-            for name in ARCHIVES:
-                try:
-                    find_archive(str(game), name)
-                except FileNotFoundError:
-                    missing.append(f"{name}.DAT")
-            if missing:
-                raise ValueError("TH06 원본 폴더에 필요한 파일이 없습니다.\n" + ", ".join(missing))
+            validated_archives(game)
             if not all((SOURCE_DIR / name).exists() for name in ("Makefile", "src", "resources/icon.bmp")):
                 raise ValueError("빌드 소스를 찾을 수 없습니다. 릴리스 ZIP 전체를 다시 풀어 주세요.")
             if not all((toolchain / name).is_file() for name in TOOLCHAIN_FILES):

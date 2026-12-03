@@ -17,11 +17,14 @@ Music
 from __future__ import annotations
 
 import os
+from pathlib import Path
 import struct
 import sys
 import wave
 
 import numpy as np
+
+from game_source import bgm_files
 
 # The order here is EoSD's own g_SFXList (SoundPlayer.cpp), so a SoundIdx from the
 # game code indexes this table directly.
@@ -173,16 +176,22 @@ def build_sfx(raw: str, out: str) -> int:
 
 def build_bgm(game_dir: str, raw: str, out: str, tracks: range) -> int:
     os.makedirs(os.path.join(out, "bgm"), exist_ok=True)
+    music = bgm_files(game_dir)
     total = 0
     for i in tracks:
-        wav = os.path.join(game_dir, "bgm", f"th06_{i:02d}.wav")
-        if not os.path.exists(wav):
+        stem = f"th06_{i:02d}"
+        wav = music.get(stem + ".wav")
+        if wav is None:
             print(f"  th06_{i:02d}: missing, skipped")
             continue
-        s, rate = read_wav_mono(wav)
+        s, rate = read_wav_mono(str(wav))
         loop_start = loop_end = 0
-        pos = os.path.join(raw, f"th06_{i:02d}.pos")
-        if os.path.exists(pos):
+        loop_name = stem + ".pos"
+        pos = Path(raw) / loop_name
+        sidecar = music.get(loop_name)
+        if not pos.is_file() and sidecar is not None and sidecar.parent == wav.parent:
+            pos = sidecar
+        if pos.is_file():
             with open(pos, "rb") as f:
                 loop_start, loop_end = struct.unpack("<2I", f.read(8))
         # .pos holds loop points as source-rate sample indices

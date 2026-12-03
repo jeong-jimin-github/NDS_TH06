@@ -54,6 +54,8 @@ See [docs/STATUS.md](docs/STATUS.md) for measurements and the remaining plan.
 
 The wizard automatically selects the bundled devkitPro tools. The ZIP also includes Python, the converters, the build sources, and a Japanese fallback font, so the build can run offline. Keep the original `bgm/th06_NN.wav` files under the game's `bgm` folder to include the music. See the [toolchain source and license notices](docs/WINDOWS-TOOLCHAIN.md).
 
+For [Steam Classic](https://store.steampowered.com/app/4924840/), use **Manage → Browse local files** and select the folder containing `th06c.exe`. You can also paste the executable path into the wizard or pass it to `extract_all.py`. The converter checks the DAT headers before starting. The supported inputs are PBG3 archives and WAV music, and compatibility with a retail Steam installation still needs verification.
+
 ### Automatic builds and releases
 
 Every branch or tag push runs the Windows packaging job and the Nintendo DS build. When both jobs succeed, Actions publishes a prerelease with the Windows wizard ZIP and `th06ds-no-assets.nds`. The latter is a compilation check without game data. Use the wizard and your own TH06 installation to produce a playable ROM.

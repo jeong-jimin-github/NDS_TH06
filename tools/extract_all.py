@@ -7,25 +7,17 @@ import os
 import sys
 from pathlib import PureWindowsPath
 
+from game_source import ARCHIVES, validated_archives
 from pbg3 import Pbg3Archive
-
-ARCHIVES = ["MD", "IN", "TL", "CM", "ST", "ED"]
-
-
-def find_archive(game_dir: str, name: str) -> str:
-    for filename in (f"{name}.DAT", f"紅魔郷{name}.DAT"):
-        path = os.path.join(game_dir, filename)
-        if os.path.isfile(path):
-            return path
-    raise FileNotFoundError(f"{name}.DAT (or 紅魔郷{name}.DAT) in {game_dir}")
 
 
 def main(game_dir: str, out_dir: str) -> None:
+    paths = validated_archives(game_dir)
     os.makedirs(out_dir, exist_ok=True)
     seen: dict[str, str] = {}
     total = 0
     for name in ARCHIVES:
-        ar = Pbg3Archive(find_archive(game_dir, name))
+        ar = Pbg3Archive(str(paths[name]))
         for i, e in enumerate(ar.entries):
             if (not e.filename or e.filename in (".", "..")
                     or any(c in e.filename for c in "\\/:")
@@ -39,7 +31,7 @@ def main(game_dir: str, out_dir: str) -> None:
             seen[e.filename] = digest
             with open(os.path.join(out_dir, e.filename), "wb") as f:
                 f.write(data)
-        print(f"{name}.DAT -> {len(ar.entries)} entries")
+        print(f"{paths[name].name} -> {len(ar.entries)} entries")
     print(f"total {total} bytes across {len(seen)} unique names")
 
 
