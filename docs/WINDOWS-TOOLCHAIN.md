@@ -13,6 +13,7 @@ binary packages, checksums and extraction paths are recorded in
 - devkitARM build and packaging scripts [buildscripts](https://github.com/devkitPro/buildscripts/tree/5740da9beb433ff9f5b724fafc1127f3a5ddc944) and [package recipes](https://github.com/devkitPro/pacman-packages)
 - devkitARM rules and startup code [rules](https://github.com/devkitPro/devkitarm-rules) and [crt files](https://github.com/devkitPro/devkitarm-crtls)
 - Calico 1.2.0 [source](https://github.com/devkitPro/calico/tree/v1.2.0)
+- Default ARM7 binaries 0.8.4 [source](https://github.com/devkitPro/default-arm7)
 - libnds 2.0.2 [source](https://github.com/devkitPro/libnds/tree/v2.0.2)
 - libfat-nds 2.1.0 [source](https://github.com/devkitPro/libdvm/tree/v2.1.0)
 - general-tools 1.4.4 [source](https://github.com/devkitPro/general-tools/tree/v1.4.4)

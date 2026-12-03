@@ -31,6 +31,7 @@ MSYS_FILES = (
 # SHA-256 values come from the official dkp-libs and dkp-windows databases.
 PACKAGES = {
     "calico-1.2.0-1-any": "54117cf7697192c59944cf47c98617ae3f684b7bb24ac4bb3d17248f3abbe90d",
+    "default-arm7-0.8.4-4-any": "0847cf734611bc97e1729c2482b0527cbf83bbefd34e9cf0e3e5ea998e47ab4e",
     "devkitarm-crtls-1.2.6-1-any": "65faf10f62c219a1a8a3a182b0c4c56da7992599035ea32b3d79e39e79f964bb",
     "devkitarm-newlib-4.6.0.20260123-5-any": "d314c644c143bd5b104bd82cdc27602f6449cf907cb9c37ccfb8c0707182f89d",
     "devkitarm-rules-1.6.0-4-any": "35023b2b5f07a2dcfb600063854c712206341fb5df3ffbaf8ff825d3cbc15fcc",
