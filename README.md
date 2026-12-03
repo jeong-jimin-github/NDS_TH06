@@ -59,6 +59,8 @@ The wizard includes Python, the converters, the build sources, and a Japanese fa
 
 Every branch or tag push runs the Windows packaging job and the Nintendo DS build. When both jobs succeed, Actions publishes a prerelease with the Windows wizard ZIP and `th06ds-no-assets.nds`. The latter is a compilation check without game data. Use the wizard and your own TH06 installation to produce a playable ROM.
 
+If GitHub does not allow Actions to tag the pushed commit, the files go to a Push builds prerelease instead. The filenames then include the commit SHA and Actions run ID.
+
 ### Manual build
 
 #### 1. Toolchain

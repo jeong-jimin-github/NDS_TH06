@@ -115,24 +115,62 @@ jobs:
           files=(release/th06ds-no-assets.nds release/TH06DS-Build-Wizard-win-x64.zip)
           for file in "${files[@]}"; do test -s "$file"; done
 
-          # A re-run keeps the release for the original push.
-          if existing=$(gh release view "$tag" --json isDraft,assets 2>/dev/null); then
-            for file in "${files[@]}"; do
+          upload_missing() {
+            local release_tag=$1 existing=$2 file
+            shift 2
+            for file in "$@"; do
               if ! jq -e --arg name "${file##*/}" \
                 'any(.assets[]; .name == $name and .size > 0)' <<< "$existing" >/dev/null; then
-                gh release upload "$tag" "$file" --clobber
+                gh release upload "$release_tag" "$file" --clobber
               fi
             done
             if jq -e .isDraft <<< "$existing" >/dev/null; then
-              gh release edit "$tag" --draft=false --latest=false
+              gh release edit "$release_tag" --draft=false --latest=false
             fi
-          else
-            gh release create "$tag" "${files[@]}" --target "$GITHUB_SHA" \
-              --title "Build ${GITHUB_SHA:0:7} ($GITHUB_REF_NAME)" --prerelease --latest=false \
-              --notes "Commit: $GITHUB_SHA
+          }
+
+          if existing=$(gh release view "$tag" --json isDraft,assets 2>/dev/null); then
+            upload_missing "$tag" "$existing" "${files[@]}"
+            exit 0
+          fi
+
+          archive_tag="push-builds-$(( (GITHUB_RUN_NUMBER - 1) / 200 + 1 ))"
+          suffix="${GITHUB_SHA:0:12}-$GITHUB_RUN_ID"
+          archive_files=("release/th06ds-no-assets-$suffix.nds" "release/TH06DS-Build-Wizard-win-x64-$suffix.zip")
+          if existing=$(gh release view "$archive_tag" --json isDraft,assets 2>/dev/null) &&
+            jq -e --arg suffix "$suffix" 'any(.assets[]; .name | contains($suffix))' <<< "$existing" >/dev/null; then
+            mv "${files[0]}" "${archive_files[0]}"
+            mv "${files[1]}" "${archive_files[1]}"
+            upload_missing "$archive_tag" "$existing" "${archive_files[@]}"
+            exit 0
+          fi
+
+          state=$(gh release create "$tag" "${files[@]}" --target "$GITHUB_SHA" \
+            --title "Build ${GITHUB_SHA:0:7} ($GITHUB_REF_NAME)" --prerelease --latest=false \
+            --notes "Commit: $GITHUB_SHA
           Ref: $GITHUB_REF
           Workflow: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
 
           Extract the Windows wizard ZIP and open TH06DS-Build-Wizard.exe to build a playable ROM with your own TH06 installation and devkitPro.
-          th06ds-no-assets.nds is a compilation check without original game data."
+          th06ds-no-assets.nds is a compilation check without original game data." 2>&1) && { echo "$state"; exit 0; }
+          echo "$state"
+          # A workflow token can be denied a new tag at a commit whose Actions
+          # files differ from the default branch. Keep the assets on a release
+          # anchored at the default branch in that case.
+          endpoint="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases"
+          if [[ "$state" != *"HTTP 403: Resource not accessible by integration ($endpoint)"* &&
+                "$state" != *"HTTP 404: Not Found ($endpoint)"* ]]; then
+            exit 1
           fi
+
+          mv "${files[0]}" "${archive_files[0]}"
+          mv "${files[1]}" "${archive_files[1]}"
+          if ! existing=$(gh release view "$archive_tag" --json isDraft,assets 2>/dev/null); then
+            if gh release create "$archive_tag" "${archive_files[@]}" --prerelease --latest=false \
+              --title "Push builds · ${archive_tag##*-}" \
+              --notes 'Builds from pushes that GitHub Actions could not tag individually. Filenames identify the source commit and Actions run. The NDS files omit the original game data.'; then
+              exit 0
+            fi
+            existing=$(gh release view "$archive_tag" --json isDraft,assets)
+          fi
+          upload_missing "$archive_tag" "$existing" "${archive_files[@]}"
