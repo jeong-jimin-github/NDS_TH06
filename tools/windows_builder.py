@@ -46,6 +46,9 @@ def make_compatible(path: Path) -> bool:
 
 
 def suggested_toolchain() -> str:
+    bundled = APP_DIR / "devkitPro"
+    if all((bundled / name).is_file() for name in TOOLCHAIN_FILES):
+        return str(bundled)
     default = Path(os.environ.get("SystemDrive", "C:") + "/devkitPro")
     configured = os.environ.get("DEVKITPRO")
     if configured and (Path(configured) / TOOLCHAIN_FILES[0]).is_file():
@@ -67,6 +70,17 @@ def build_workspace() -> TemporaryDirectory:
 
 
 def run_make(workspace: Path, toolchain: Path, log) -> None:
+    if not make_compatible(toolchain):
+        # GNU Make cannot use the original path when it contains spaces or
+        # characters that the devkitARM rules do not quote.
+        log.write("devkitPro를 임시 빌드 폴더에 준비하고 있습니다.\n")
+        staged = workspace / "devkitPro"
+        for name in ("calico", "devkitARM", "libnds", "msys2", "portlibs", "tools"):
+            source = toolchain / name
+            if source.is_dir():
+                shutil.copytree(source, staged / name)
+        toolchain = staged
+
     arm = toolchain / "devkitARM"
     tools = toolchain / "tools" / "bin"
     msys = toolchain / "msys2" / "usr" / "bin"
@@ -115,6 +129,13 @@ def publish_rom(rom: Path, output: Path) -> None:
         temporary.unlink(missing_ok=True)
 
 
+def copy_build_sources(workspace: Path, source: Path) -> None:
+    shutil.copy2(source / "Makefile", workspace)
+    shutil.copytree(source / "src", workspace / "src")
+    (workspace / "resources").mkdir()
+    shutil.copy2(source / "resources" / "icon.bmp", workspace / "resources")
+
+
 class BuildLog:
     def __init__(self, events: Queue, file):
         self.events = events
@@ -161,10 +182,7 @@ def build(game: Path, output: Path, toolchain: Path, events: Queue) -> None:
                     build_sound(raw, str(data), str(game))
 
                     log.stage(3, "Nintendo DS ROM 빌드")
-                    shutil.copy2(SOURCE_DIR / "Makefile", workspace)
-                    shutil.copytree(SOURCE_DIR / "src", workspace / "src")
-                    (workspace / "resources").mkdir()
-                    shutil.copy2(SOURCE_DIR / "resources" / "icon.bmp", workspace / "resources")
+                    copy_build_sources(workspace, SOURCE_DIR)
                     run_make(workspace, toolchain, log)
 
                     log.stage(4, "ROM 저장")
@@ -213,9 +231,12 @@ class Wizard:
         self.folder_row(content, 4, "ROM 저장 폴더", self.destination)
         setup = ttk.Frame(content)
         setup.grid(row=5, column=1, columnspan=2, sticky="w", pady=(3, 14))
-        ttk.Button(setup, text="devkitPro 설치 페이지", command=lambda: webbrowser.open(INSTALLER)).pack(
-            side="left", padx=(0, 8))
-        ttk.Label(setup, text="Nintendo DS 개발 도구를 선택하세요.").pack(side="left")
+        if all((APP_DIR / "devkitPro" / name).is_file() for name in TOOLCHAIN_FILES):
+            ttk.Label(setup, text="ZIP에 포함된 devkitPro가 기본으로 선택됩니다.").pack(side="left")
+        else:
+            ttk.Button(setup, text="devkitPro 설치 페이지", command=lambda: webbrowser.open(INSTALLER)).pack(
+                side="left", padx=(0, 8))
+            ttk.Label(setup, text="Nintendo DS 개발 도구를 선택하세요.").pack(side="left")
 
         self.status = tk.StringVar(value="빌드 준비")
         ttk.Label(content, textvariable=self.status, wraplength=595).grid(
@@ -267,9 +288,9 @@ class Wizard:
                 raise ValueError("TH06 원본 폴더에 필요한 파일이 없습니다.\n" + ", ".join(missing))
             if not all((SOURCE_DIR / name).exists() for name in ("Makefile", "src", "resources/icon.bmp")):
                 raise ValueError("빌드 소스를 찾을 수 없습니다. 릴리스 ZIP 전체를 다시 풀어 주세요.")
-            if not make_compatible(toolchain) or not all((toolchain / name).is_file() for name in TOOLCHAIN_FILES):
-                raise ValueError("Nintendo DS 개발 도구가 설치된 devkitPro 폴더를 선택해 주세요.\n"
-                                 r"공백과 한글이 없는 경로가 필요합니다. 예시 C:\devkitPro")
+            if not all((toolchain / name).is_file() for name in TOOLCHAIN_FILES):
+                raise ValueError("devkitPro를 찾을 수 없습니다. 릴리스 ZIP 전체를 다시 풀거나 "
+                                 "Nintendo DS 개발 도구가 설치된 폴더를 선택해 주세요.")
         except (ValueError, OSError) as exc:
             messagebox.showerror("빌드 설정 확인", str(exc), parent=self.root)
             return

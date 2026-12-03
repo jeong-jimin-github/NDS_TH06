@@ -49,11 +49,10 @@ See [docs/STATUS.md](docs/STATUS.md) for measurements and the remaining plan.
 
 ### Windows build wizard
 
-1. Install [devkitPro](https://github.com/devkitPro/installer/releases/latest) and select Nintendo DS development. Use a location such as `C:\devkitPro` with no spaces.
-2. Download `TH06DS-Build-Wizard-win-x64.zip` from a [GitHub release](https://github.com/jeong-jimin-github/NDS_TH06/releases). Extract the whole ZIP and open `TH06DS-Build-Wizard.exe`.
-3. Choose your TH06 installation and the folder where you want to save the ROM. Confirm the devkitPro folder and click **ROM 빌드**. The wizard saves `th06ds.nds` and a build log in the output folder.
+1. Download `TH06DS-Build-Wizard-win-x64.zip` from a [GitHub release](https://github.com/jeong-jimin-github/NDS_TH06/releases). Extract the whole ZIP and open `TH06DS-Build-Wizard.exe`.
+2. Choose your TH06 installation and the folder where you want to save the ROM, then click **ROM 빌드**. The wizard saves `th06ds.nds` and a build log in the output folder.
 
-The wizard includes Python, the converters, the build sources, and a Japanese fallback font. It checks the six original archives, then builds the ROM locally. Keep the original `bgm/th06_NN.wav` files under the game's `bgm` folder to include the music.
+The wizard automatically selects the bundled devkitPro tools. The ZIP also includes Python, the converters, the build sources, and a Japanese fallback font, so the build can run offline. Keep the original `bgm/th06_NN.wav` files under the game's `bgm` folder to include the music. See the [toolchain source and license notices](docs/WINDOWS-TOOLCHAIN.md).
 
 ### Automatic builds and releases
 

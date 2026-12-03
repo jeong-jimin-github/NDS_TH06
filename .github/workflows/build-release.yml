@@ -72,6 +72,12 @@ jobs:
               (Get-FileHash "$package/OFL-NotoSansJP.txt").Hash -ne '1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9') {
             throw 'Noto Sans JP or its license did not match the pinned source.'
           }
+      - name: Bundle the portable devkitPro tools
+        run: |
+          python -m pip install --only-binary=:all: py7zr==1.1.4
+          if ($LASTEXITCODE -ne 0) { throw 'Installing the toolchain packaging dependency failed.' }
+          python scripts/package_windows_toolchain.py dist/TH06DS-Build-Wizard/devkitPro
+          if ($LASTEXITCODE -ne 0) { throw 'Bundling devkitPro failed.' }
       - name: Check that the packaged wizard opens
         run: |
           $wizard = Start-Process 'dist/TH06DS-Build-Wizard/TH06DS-Build-Wizard.exe' -PassThru
@@ -88,6 +94,35 @@ jobs:
           }
       - name: Zip Windows wizard
         run: Compress-Archive -Path dist/TH06DS-Build-Wizard -DestinationPath TH06DS-Build-Wizard-win-x64.zip
+      - name: Compile a ROM using only the ZIP's devkitPro
+        env:
+          PYTHONPATH: tools
+          PYTHONIOENCODING: utf-8
+        run: |
+          @'
+          import shutil
+          import sys
+          from pathlib import Path
+          from struct import unpack_from
+          from tempfile import TemporaryDirectory
+          import windows_builder as wizard
+
+          with TemporaryDirectory(prefix="TH06 zip \uD55C\uAE00 ") as unpacked, wizard.build_workspace() as stage:
+              shutil.unpack_archive("TH06DS-Build-Wizard-win-x64.zip", unpacked)
+              wizard.APP_DIR = Path(unpacked) / "TH06DS-Build-Wizard"
+              toolchain = Path(wizard.suggested_toolchain())
+              if toolchain != wizard.APP_DIR / "devkitPro":
+                  raise SystemExit("The packaged devkitPro was not detected")
+              workspace = Path(stage)
+              wizard.copy_build_sources(workspace, wizard.APP_DIR / "source")
+              (workspace / "nitrofiles").mkdir()
+              wizard.run_make(workspace, toolchain, sys.stdout)
+              with (workspace / "th06ds.nds").open("rb") as rom:
+                  header = rom.read(0x200)
+              if len(header) != 0x200 or not all(unpack_from("<I", header, i)[0] for i in (0x2C, 0x3C)):
+                  raise SystemExit("Bundled Windows toolchain did not produce a valid Nintendo DS ROM")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw 'The bundled Windows toolchain did not pass its build test.' }
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: windows-wizard
@@ -151,7 +186,7 @@ jobs:
           Ref: $GITHUB_REF
           Workflow: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
 
-          Extract the Windows wizard ZIP and open TH06DS-Build-Wizard.exe to build a playable ROM with your own TH06 installation and devkitPro.
+          Extract the Windows wizard ZIP and open TH06DS-Build-Wizard.exe to build a playable ROM with your own TH06 installation. The required devkitPro tools are included.
           th06ds-no-assets.nds is a compilation check without original game data." 2>&1) && { echo "$state"; exit 0; }
           echo "$state"
           # A workflow token can be denied a new tag at a commit whose Actions
