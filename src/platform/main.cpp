@@ -110,7 +110,12 @@ int main(void)
             snd::setMuted(touchui::muted());
             if (!touchui::muted())
             {
-                snd::playBgm(g_Flow.InGame() ? g_Stage.currentStage * 2 : 1, true);
+                const int track = g_Flow.state == FLOW_MUSICROOM ? g_MusicRoom.selectedTrack :
+                                  g_Flow.InGame() ? g_Stage.currentStage * 2 : 1;
+                if (track > 0)
+                {
+                    snd::playBgm(track, true);
+                }
             }
         }
         bool frozen = touchui::paused();

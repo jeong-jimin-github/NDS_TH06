@@ -42,15 +42,17 @@ bool available(void);
 struct MusicRoom
 {
     void *db;
-    int count;
+    int metadataCount;
+    int tracks[SAVE_TRACKS];
+    int trackCount;
     int cursor;
-    int playing;
+    int selectedTrack;
     int scroll;
     int commentPage;
 
     bool Load(const char *path);
     void Unload(void);
-    void Reset(void);
+    void Enter(void);
     void Update(void);
     void Draw(void);
 

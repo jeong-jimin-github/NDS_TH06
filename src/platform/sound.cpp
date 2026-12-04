@@ -177,6 +177,26 @@ bool s_loop;
 int s_track = -1;
 bool s_streaming;
 
+FILE *openBgm(int track, AdpHeader &header)
+{
+    char path[48];
+    snprintf(path, sizeof(path), "nitro:/bgm/th06_%02d.adp", track);
+    FILE *file = fopen(path, "rb");
+    if (!file)
+    {
+        return NULL;
+    }
+    if (fread(&header, 1, sizeof(header), file) != sizeof(header) || memcmp(header.magic, "ADP1", 4) != 0 ||
+        header.rate != BGM_RATE || header.samples == 0 || header.loopEnd > header.samples ||
+        (header.loopEnd > 0 && header.loopStart >= header.loopEnd) ||
+        fseek(file, 0, SEEK_END) != 0 || ftell(file) < (long)(sizeof(header) + (header.samples + 1ull) / 2))
+    {
+        fclose(file);
+        return NULL;
+    }
+    return file;
+}
+
 bool refillFileBuf(void)
 {
     if (!s_bgmFile)
@@ -296,15 +316,18 @@ void fillRing(u32 upTo)
             if (s_loop)
             {
                 seekSample(s_bgmHdr.loopStart, true);
-                continue;
+                code = nextNibble();
             }
-            // pad the rest with silence and stop refilling
-            while (s_writeCursor < upTo)
+            if (code < 0)
             {
-                s_ring[s_writeCursor % BGM_RING_SAMPLES] = 0;
-                s_writeCursor++;
+                // Pad the rest with silence if the stream cannot be read.
+                while (s_writeCursor < upTo)
+                {
+                    s_ring[s_writeCursor % BGM_RING_SAMPLES] = 0;
+                    s_writeCursor++;
+                }
+                break;
             }
-            break;
         }
         s_ring[s_writeCursor % BGM_RING_SAMPLES] = decodeSample(code);
         s_srcSample++;
@@ -315,6 +338,18 @@ void fillRing(u32 upTo)
 
 } // namespace
 
+bool hasBgm(int track)
+{
+    AdpHeader header;
+    FILE *file = openBgm(track, header);
+    if (!file)
+    {
+        return false;
+    }
+    fclose(file);
+    return true;
+}
+
 void playBgm(int track, bool loop)
 {
     stopBgm();
@@ -323,18 +358,9 @@ void playBgm(int track, bool loop)
         return;
     }
 
-    char path[48];
-    snprintf(path, sizeof(path), "nitro:/bgm/th06_%02d.adp", track);
-    s_bgmFile = fopen(path, "rb");
+    s_bgmFile = openBgm(track, s_bgmHdr);
     if (!s_bgmFile)
     {
-        return;
-    }
-    if (fread(&s_bgmHdr, 1, sizeof(s_bgmHdr), s_bgmFile) != sizeof(s_bgmHdr) ||
-        memcmp(s_bgmHdr.magic, "ADP1", 4) != 0)
-    {
-        fclose(s_bgmFile);
-        s_bgmFile = NULL;
         return;
     }
 
@@ -364,6 +390,10 @@ void playBgm(int track, bool loop)
     s_bgmChannel =
         soundPlaySample(s_ring, SoundFormat_16Bit, BGM_RING_SAMPLES * sizeof(s16), BGM_RATE, BGM_VOLUME, 64, true, 0);
     s_streaming = s_bgmChannel >= 0;
+    if (!s_streaming)
+    {
+        stopBgm();
+    }
 }
 
 void bgmTick(void)

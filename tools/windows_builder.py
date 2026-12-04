@@ -21,7 +21,6 @@ import webbrowser
 
 from build_assets import build_assets
 from build_msgfont import build_msgfont
-from build_musicdb import build_musicdb
 from build_sound import build_sound
 from build_ui import build_ui
 from extract_all import main as extract_archives
@@ -178,7 +177,6 @@ def build(game: Path, output: Path, toolchain: Path, events: Queue) -> None:
                     if not (data / "anm" / "ascii.nan").is_file():
                         raise ValueError("원본 데이터에서 필수 ASCII 애니메이션을 찾을 수 없습니다.")
                     build_ui(str(data))
-                    build_musicdb(str(data / "txt" / "musiccmt.txt"), str(data / "txt" / "music.db"))
                     build_msgfont(str(data / "msg"), str(data / "ui"), str(APP_DIR / "NotoSansJP.ttf"))
 
                     log.stage(2, "음악과 효과음 변환")

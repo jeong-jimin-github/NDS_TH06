@@ -56,6 +56,7 @@ void queue(SfxId id);
 void flush(void);
 
 void playBgm(int track, bool loop);
+bool hasBgm(int track);
 void stopBgm(void);
 
 // Must be called exactly once per video frame; refills the streaming ring buffer.

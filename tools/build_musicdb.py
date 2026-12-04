@@ -36,11 +36,14 @@ def read_music_text(src: str) -> str:
 def build_musicdb(src: str, out: str) -> None:
     raw = read_music_text(src)
     # Blocks start at a @bgm/... line; keep them in file order.
-    parts = re.split(r"^@bgm[/\\]th06_(\d+)\.(?:mid|wav|opus|ogg)[^\S\n]*$", raw, flags=re.M | re.I)
+    parts = re.split(r"^@(?:[^\r\n/\\]+[/\\])*th06_(\d{2})\.(?:mid|wav|opus|ogg)[^\S\n]*$",
+                     raw, flags=re.M | re.I)
     # parts = [preamble, "01", body, "02", body, ...]
     tracks: dict[int, tuple[str, str]] = {}
     for i in range(1, len(parts) - 1, 2):
         num = int(parts[i])
+        if not 1 <= num <= 17:
+            continue
         body = [ln.strip() for ln in parts[i + 1].splitlines()]
         body = [ln for ln in body if ln]
         title = body[0] if body else f"th06_{num:02d}"

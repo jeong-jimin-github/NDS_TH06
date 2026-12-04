@@ -27,6 +27,7 @@ import numpy as np
 from PIL import Image
 
 import anm as anmlib
+from build_musicdb import build_musicdb
 import texconv
 
 Image.MAX_IMAGE_PIXELS = None
@@ -249,13 +250,22 @@ def copy_scripts(raw: str, out: str) -> int:
     total = 0
     for sub, pats in (("ecl", ["*.ecl"]), ("std", ["*.std"]),
                       ("msg", ["msg*.dat"]), ("end", ["*.end"]),
-                      ("rpy", ["*.rpy"]), ("txt", ["musiccmt.txt"])):
+                      ("rpy", ["*.rpy"])):
         d = os.path.join(out, sub)
         os.makedirs(d, exist_ok=True)
         for pat in pats:
             for path in glob.glob(os.path.join(raw, pat)):
                 shutil.copy2(path, d)
                 total += os.path.getsize(path)
+
+    commentary = _raw_files(raw).get("musiccmt.txt")
+    if commentary is not None:
+        folder = Path(out) / "txt"
+        folder.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(commentary, folder / "musiccmt.txt")
+        database = folder / "music.db"
+        build_musicdb(str(commentary), str(database))
+        total += commentary.stat().st_size + database.stat().st_size
     return total
 
 

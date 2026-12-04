@@ -4,7 +4,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from build_assets import load_planes
+from build_assets import copy_scripts, load_planes
 from build_musicdb import build_musicdb
 from extract_all import _flat_name
 from game_source import archive_format
@@ -60,3 +60,17 @@ class SteamAssetTests(unittest.TestCase):
             text.write_text("@bgm/th06_01.opus\nテスト\nComment\n", encoding="utf-8")
             build_musicdb(str(text), str(db))
             self.assertIn("テスト".encode("cp932"), db.read_bytes())
+
+    def test_asset_builder_packs_music_room_metadata(self):
+        with tempfile.TemporaryDirectory() as folder:
+            raw = Path(folder, "raw")
+            out = Path(folder, "nitrofiles")
+            raw.mkdir()
+            copy_scripts(str(raw), str(out))
+            db = out / "txt" / "music.db"
+            self.assertFalse(db.exists())
+
+            (raw / "MusicCmt.TXT").write_bytes(b"@data\\bgm\\TH06_02.mid\r\nTest tune\r\nTrack notes\r\n")
+            copy_scripts(str(raw), str(out))
+            self.assertEqual(db.read_bytes()[:8], b"MDB1\x02\0\0\0")
+            self.assertIn(b"Test tune\0Track notes\0", db.read_bytes())

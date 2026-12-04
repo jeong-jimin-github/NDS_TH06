@@ -1,6 +1,7 @@
 #include "gameflow.h"
 
 #include "anm.h"
+#include "anmidx.h"
 #include "ascii.h"
 #include "bullet.h"
 #include "effect.h"
@@ -190,7 +191,7 @@ void GameFlow::Update(void)
             snd::queue(SFX_MENU_OK);
             if (mode == MODE_MUSIC)
             {
-                g_MusicRoom.Reset();
+                g_MusicRoom.Enter();
                 state = FLOW_MUSICROOM;
             }
             else if (mode == MODE_REPLAY)
@@ -483,6 +484,11 @@ void centreText(const char *s, int y, u32 color)
 {
     int len = (int)strlen(s);
     fxVec3 p(fx(GAME_W / 2 - len * ASCII_CHAR_W / 2), fx(y), FLOW_Z);
+    if (!g_AnmManager.files[ANM_FILE_ASCII].used && msgfont::ready())
+    {
+        msgfont::draw(s, p.x, p.y, p.z, fx(2 * ASCII_CHAR_W), color);
+        return;
+    }
     g_Ascii.SetColor(color);
     g_Ascii.AddString(&p, s);
     g_Ascii.SetColor(0xFFFFFFFF);

@@ -1,5 +1,6 @@
 #include "extras.h"
 
+#include "ascii.h"
 #include "gamestate.h"
 #include "msgfont.h"
 #include "platform/gfx.h"
@@ -160,8 +161,29 @@ struct MusicDbEntry
 #pragma pack(pop)
 
 #define MUSIC_Z fx(3.0f)
+constexpr int MUSIC_LIST_ROWS = 10;
 constexpr int MUSIC_COMMENT_ROWS = 4;
 constexpr int MUSIC_COMMENT_COLUMNS = 60;
+
+bool validMusicString(const void *db, size_t size, size_t tableEnd, u32 offset)
+{
+    return offset >= tableEnd && offset < size && memchr((const char *)db + offset, '\0', size - offset);
+}
+
+void drawMusicLabel(const char *text, int x, int y, int size, u32 color)
+{
+    if (msgfont::ready())
+    {
+        msgfont::draw(text, fx(x), fx(y), MUSIC_Z, fx(size), color);
+    }
+    else
+    {
+        const fxVec3 pos(fx(x), fx(y), MUSIC_Z);
+        g_Ascii.SetColor(color);
+        g_Ascii.AddString(&pos, text);
+        g_Ascii.SetColor(0xFFFFFFFF);
+    }
+}
 } // namespace
 
 bool MusicRoom::Load(const char *path)
@@ -172,9 +194,17 @@ bool MusicRoom::Load(const char *path)
     {
         return false;
     }
-    fseek(f, 0, SEEK_END);
+    if (fseek(f, 0, SEEK_END) != 0)
+    {
+        fclose(f);
+        return false;
+    }
     long size = ftell(f);
-    fseek(f, 0, SEEK_SET);
+    if (size < (long)sizeof(MusicDbHeader) || fseek(f, 0, SEEK_SET) != 0)
+    {
+        fclose(f);
+        return false;
+    }
     db = malloc(size);
     if (!db || fread(db, 1, size, f) != (size_t)size)
     {
@@ -185,14 +215,23 @@ bool MusicRoom::Load(const char *path)
     }
     fclose(f);
     const MusicDbHeader *h = (const MusicDbHeader *)db;
-    if (memcmp(h->magic, "MDB1", 4) != 0)
+    const size_t tableEnd = sizeof(*h) + h->count * sizeof(MusicDbEntry);
+    if (memcmp(h->magic, "MDB1", 4) != 0 || h->count > SAVE_TRACKS || tableEnd > (size_t)size)
     {
-        free(db);
-        db = NULL;
+        Unload();
         return false;
     }
-    count = h->count;
-    Reset();
+    const MusicDbEntry *entries = (const MusicDbEntry *)((const u8 *)db + sizeof(*h));
+    for (int i = 0; i < h->count; ++i)
+    {
+        if (!validMusicString(db, size, tableEnd, entries[i].titleOff) ||
+            !validMusicString(db, size, tableEnd, entries[i].commentOff))
+        {
+            Unload();
+            return false;
+        }
+    }
+    metadataCount = h->count;
     return true;
 }
 
@@ -203,21 +242,28 @@ void MusicRoom::Unload(void)
         free(db);
         db = NULL;
     }
-    count = 0;
-    playing = -1;
+    metadataCount = 0;
 }
 
-void MusicRoom::Reset(void)
+void MusicRoom::Enter(void)
 {
+    trackCount = 0;
+    for (int track = 1; track <= SAVE_TRACKS; ++track)
+    {
+        if (snd::hasBgm(track))
+        {
+            tracks[trackCount++] = track;
+        }
+    }
     cursor = 0;
     scroll = 0;
-    playing = -1;
+    selectedTrack = trackCount > 0 ? tracks[0] : -1;
     commentPage = 0;
 }
 
 const char *MusicRoom::Title(int track) const
 {
-    if (!db || track < 1 || track > count)
+    if (track < 1 || track > metadataCount)
     {
         return "";
     }
@@ -227,7 +273,7 @@ const char *MusicRoom::Title(int track) const
 
 const char *MusicRoom::Comment(int track) const
 {
-    if (!db || track < 1 || track > count)
+    if (track < 1 || track > metadataCount)
     {
         return "";
     }
@@ -237,14 +283,14 @@ const char *MusicRoom::Comment(int track) const
 
 const char *MusicRoom::NextCommentPage(int page, bool draw) const
 {
-    const char *text = Comment(cursor + 1);
+    const char *text = Comment(selectedTrack);
     char line[MUSIC_COMMENT_COLUMNS + 1];
     for (int row = 0; *text && row < (page + 1) * MUSIC_COMMENT_ROWS; ++row)
     {
         text = msgfont::wrapLine(text, line, MUSIC_COMMENT_COLUMNS);
         if (draw && row >= page * MUSIC_COMMENT_ROWS)
         {
-            const int y = 368 + (row % MUSIC_COMMENT_ROWS) * 20;
+            const int y = 356 + (row % MUSIC_COMMENT_ROWS) * 20;
             msgfont::draw(line, fx(40), fx(y), MUSIC_Z, fx(18), 0xFF909090);
         }
     }
@@ -253,20 +299,18 @@ const char *MusicRoom::NextCommentPage(int page, bool draw) const
 
 void MusicRoom::Update(void)
 {
-    if (count <= 0)
+    if (trackCount == 0)
     {
         return;
     }
     if (WAS_PRESSED_PERIODIC(TH_BUTTON_UP))
     {
-        cursor = (cursor + count - 1) % count;
-        commentPage = 0;
+        cursor = (cursor + trackCount - 1) % trackCount;
         snd::queue(SFX_MENU_MOVE);
     }
     if (WAS_PRESSED_PERIODIC(TH_BUTTON_DOWN))
     {
-        cursor = (cursor + 1) % count;
-        commentPage = 0;
+        cursor = (cursor + 1) % trackCount;
         snd::queue(SFX_MENU_MOVE);
     }
     // Keep the cursor inside a 10-row window.
@@ -274,15 +318,11 @@ void MusicRoom::Update(void)
     {
         scroll = cursor;
     }
-    if (cursor > scroll + 9)
+    if (cursor >= scroll + MUSIC_LIST_ROWS)
     {
-        scroll = cursor - 9;
+        scroll = cursor - MUSIC_LIST_ROWS + 1;
     }
 
-    if (!save::data().musicUnlocked[cursor])
-    {
-        return;
-    }
     if (WAS_PRESSED(TH_BUTTON_LEFT) && commentPage > 0)
     {
         --commentPage;
@@ -293,44 +333,68 @@ void MusicRoom::Update(void)
     }
     if (WAS_PRESSED(TH_BUTTON_SHOOT) || WAS_PRESSED(TH_BUTTON_ENTER))
     {
-        playing = cursor + 1;
-        snd::playBgm(playing, true);
+        selectedTrack = tracks[cursor];
+        commentPage = 0;
+        snd::playBgm(selectedTrack, true);
         snd::queue(SFX_MENU_OK);
     }
 }
 
 void MusicRoom::Draw(void)
 {
-    gfx::drawRect(fx(0), fx(0), fx(GAME_W), fx(GAME_H), MUSIC_Z - fx(0.1f), 0xF0100818, gfx::BLEND_NORMAL);
+    gfx::drawRect(fx(0), fx(0), fx(GAME_W), fx(GAME_H), MUSIC_Z - fx(0.25f), 0xFF160D1E, gfx::BLEND_NORMAL);
+    gfx::drawRect(fx(24), fx(66), fx(616), fx(321), MUSIC_Z - fx(0.125f), 0xFF251730, gfx::BLEND_NORMAL);
+    gfx::drawRect(fx(24), fx(331), fx(616), fx(439), MUSIC_Z - fx(0.125f), 0xFF251730, gfx::BLEND_NORMAL);
 
-    msgfont::draw("MUSIC ROOM", fx(40), fx(30), MUSIC_Z, fx(28), 0xFFFFE080);
-
-    int y = 80;
-    for (int i = scroll; i < count && i < scroll + 10; i++)
+    drawMusicLabel("MUSIC ROOM", 40, 26, 32, 0xFFFFE080);
+    if (trackCount == 0)
     {
-        bool unlocked = save::data().musicUnlocked[i] != 0;
-        u32 col = (i == cursor) ? 0xFFFFE080 : (unlocked ? 0xFFC0C0C0 : 0xFF505050);
-        char num[8];
-        snprintf(num, sizeof(num), "%02d", i + 1);
-        msgfont::draw(num, fx(40), fx(y), MUSIC_Z, fx(24), col);
-        msgfont::draw(unlocked ? Title(i + 1) : "????????", fx(96), fx(y), MUSIC_Z, fx(24), col);
-        if (playing == i + 1)
+        drawMusicLabel("NO MUSIC IN THIS ROM", 40, 92, 24, 0xFFC0C0C0);
+        drawMusicLabel("B: BACK", 40, 452, 20, 0xFFC0C0C0);
+        return;
+    }
+
+    const int activeTrack = snd::bgmTrack();
+    for (int i = scroll; i < trackCount && i < scroll + MUSIC_LIST_ROWS; ++i)
+    {
+        const int track = tracks[i];
+        const int y = 74 + (i - scroll) * 24;
+        const u32 color = i == cursor ? 0xFFFFE080 : 0xFFC0C0C0;
+        char label[32];
+        snprintf(label, sizeof(label), "%c %02d", i == cursor ? '>' : ' ', track);
+        drawMusicLabel(label, 40, y, 22, color);
+
+        const char *title = Title(track);
+        if (msgfont::ready() && *title)
         {
-            msgfont::draw("\x81\x79", fx(20), fx(y), MUSIC_Z, fx(24), 0xFFFF8080);
+            char line[37];
+            msgfont::wrapLine(title, line, 36);
+            drawMusicLabel(line, 110, y, 22, color);
         }
-        y += 28;
+        else
+        {
+            snprintf(label, sizeof(label), "TRACK %02d", track);
+            drawMusicLabel(label, 110, y, 22, color);
+        }
+        if (track == activeTrack)
+        {
+            drawMusicLabel("PLAYING", 525, y, 18, 0xFFFFA8B0);
+        }
     }
 
-    bool hasMore = false;
-    if (count > 0 && save::data().musicUnlocked[cursor])
+    char label[24];
+    snprintf(label, sizeof(label), "TRACK %02d NOTES", selectedTrack);
+    drawMusicLabel(label, 40, 334, 18, 0xFFFFE080);
+    const bool showComment = msgfont::ready() && *Comment(selectedTrack);
+    if (!showComment)
     {
-        hasMore = *NextCommentPage(commentPage, true) != '\0';
+        drawMusicLabel("NO TRACK NOTES", 40, 362, 20, 0xFFC0C0C0);
     }
-
-    msgfont::draw("A: PLAY   B: BACK", fx(40), fx(458), MUSIC_Z, fx(18), 0xFF808080);
-    if (commentPage > 0 || hasMore)
+    drawMusicLabel("A: PLAY   B: BACK", 40, 452, 20, 0xFFC0C0C0);
+    const bool hasMore = showComment && *NextCommentPage(commentPage, true);
+    if (showComment && (commentPage > 0 || hasMore))
     {
-        msgfont::draw("LEFT/RIGHT: COMMENT", fx(420), fx(458), MUSIC_Z, fx(18), 0xFF808080);
+        drawMusicLabel("LEFT/RIGHT: NOTES", 424, 452, 20, 0xFFC0C0C0);
     }
 }
 
