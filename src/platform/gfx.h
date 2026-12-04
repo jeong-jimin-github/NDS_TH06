@@ -59,7 +59,7 @@ void init(void);
 // Begin/end a top-screen frame.  beginFrame resets the orthographic projection
 // and per-frame state; endFrame issues the flush.
 void beginFrame(void);
-void endFrame(void);
+void endFrame(bool manualTranslucentSort);
 
 // Load a converted .ntx.  Returns the first of `outCount` consecutive texture
 // slots (one per palette band), or -1 on failure.

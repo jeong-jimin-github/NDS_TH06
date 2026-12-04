@@ -202,21 +202,21 @@ def build_sfx(raw: str, out: str) -> int:
 def build_bgm(game_dir: str, raw: str, out: str, tracks: range, decoder: Path | None = None) -> int:
     os.makedirs(os.path.join(out, "bgm"), exist_ok=True)
     music = bgm_files(game_dir)
+    extracted = {path.name.casefold(): path for path in Path(raw).glob("*") if path.is_file()}
     total = 0
     for i in tracks:
         stem = f"th06_{i:02d}"
-        track = music.get(stem + ".wav") or music.get(stem + ".opus") or music.get(stem + ".ogg")
+        names = [stem + suffix for suffix in (".wav", ".opus", ".ogg")]
+        track = next((source[name] for source in (music, extracted) for name in names if name in source), None)
         if track is None:
             print(f"  th06_{i:02d}: missing, skipped")
             continue
         s, rate = read_bgm_mono(track, decoder)
         loop_start = loop_end = 0
         loop_name = stem + ".pos"
-        pos = Path(raw) / loop_name
-        sidecar = music.get(loop_name)
-        if not pos.is_file() and sidecar is not None and sidecar.parent == track.parent:
-            pos = sidecar
-        if pos.is_file():
+        sidecar = next((path for path in track.parent.iterdir() if path.name.casefold() == loop_name and path.is_file()), None)
+        pos = sidecar or extracted.get(loop_name)
+        if pos is not None:
             with open(pos, "rb") as f:
                 loop_start, loop_end = struct.unpack("<2I", f.read(8))
         # Steam's Opus loop positions retain their original 44.1 kHz units.
@@ -224,6 +224,8 @@ def build_bgm(game_dir: str, raw: str, out: str, tracks: range, decoder: Path | 
         ls = loop_start * BGM_RATE // loop_rate
         le = loop_end * BGM_RATE // loop_rate
         s = resample(s, rate, BGM_RATE)
+        if not len(s):
+            raise ValueError(f"{track.name}: no audio samples to convert.")
         s = normalise(s)
         if le <= 0 or le > len(s):
             le = len(s)

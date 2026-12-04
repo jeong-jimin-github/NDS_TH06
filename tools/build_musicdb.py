@@ -27,6 +27,8 @@ import sys
 
 def read_music_text(src: str) -> str:
     data = Path(src).read_bytes()
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16")
     try:
         return data.decode("utf-8-sig")
     except UnicodeDecodeError:

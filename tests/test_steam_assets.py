@@ -1,14 +1,19 @@
+import struct
 import tempfile
 import unittest
+import wave
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 
 from build_assets import copy_scripts, load_planes
 from build_musicdb import build_musicdb
+from build_sound import BGM_RATE, build_bgm
 from extract_all import _flat_name
 from game_source import archive_format
 from pkgl import PkglArchive
+from texconv import NTX_FMT_A3I5, NTX_FMT_A5I3, convert_sheet
 
 
 # thdat-nc packed two synthetic files into th06MD.dat. The index uses that basename.
@@ -60,6 +65,39 @@ class SteamAssetTests(unittest.TestCase):
             text.write_text("@bgm/th06_01.opus\nテスト\nComment\n", encoding="utf-8")
             build_musicdb(str(text), str(db))
             self.assertIn("テスト".encode("cp932"), db.read_bytes())
+
+    def test_music_labels_accept_utf16_with_bom(self):
+        with tempfile.TemporaryDirectory() as folder:
+            text = Path(folder, "musiccmt.txt")
+            db = Path(folder, "music.db")
+            text.write_text("@bgm/th06_01.opus\nテスト\nComment\n", encoding="utf-16")
+            build_musicdb(str(text), str(db))
+            self.assertIn("テスト".encode("cp932"), db.read_bytes())
+
+    def test_bgm_uses_extracted_audio_and_case_insensitive_loop_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            raw = Path(folder, "raw")
+            raw.mkdir()
+            out = Path(folder, "nitrofiles")
+            with wave.open(str(raw / "TH06_01.WAV"), "wb") as wav:
+                wav.setparams((1, 2, BGM_RATE, 0, "NONE", "not compressed"))
+                wav.writeframes(struct.pack("<8h", 1200, 2400, 1200, 0, -1200, -2400, -1200, 0))
+            (raw / "TH06_01.POS").write_bytes(struct.pack("<II", 3, 7))
+            build_bgm(folder, str(raw), str(out), range(1, 2))
+            data = (out / "bgm" / "th06_01.adp").read_bytes()
+            self.assertEqual(struct.unpack_from("<4s5I", data), (b"ADP1", BGM_RATE, 7, 3, 7, 0))
+            self.assertEqual(len(data), 28)
+
+    def test_hud_keeps_sparse_alpha_and_filters_out_transparent_color(self):
+        rgb = np.zeros((16, 16, 3), dtype=np.uint8)
+        rgb[0, 0] = [255, 255, 255]
+        band, = convert_sheet(rgb, None, [(0, 0, 16, 16)], color_key=0, preserve_alpha=True)
+        self.assertIn(band.fmt, (NTX_FMT_A3I5, NTX_FMT_A5I3))
+        index_bits = 5 if band.fmt == NTX_FMT_A3I5 else 3
+        self.assertGreater(band.data[0] >> index_bits, 0)
+        self.assertLess(band.data[0] >> index_bits, (1 << (8 - index_bits)) - 1)
+        self.assertEqual(band.palette[band.data[0] & ((1 << index_bits) - 1)], 0xFFFF)
+        self.assertEqual(band.data[1] >> index_bits, 0)
 
     def test_asset_builder_packs_music_room_metadata(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -176,7 +176,9 @@ int main(void)
         s_lastStrings = g_Ascii.numStrings; // DrawStrings clears the queue
         g_Ascii.DrawStrings();
 
-        gfx::endFrame();
+        // HUD tiles can share an alpha texture with the emblem. Keep the HUD
+        // draw order so the DS does not sort lower tiles over the glyphs.
+        gfx::endFrame(inGame);
         s_tDraw = TIMER0_DATA;
 
         // ---- bottom-screen report -----------------------------------------

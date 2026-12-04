@@ -23,7 +23,7 @@ Gui g_Gui;
 #define GUI_Z_FRAME fx(1.0f)
 #define GUI_Z_PLATE fx(1.1f)
 #define GUI_Z_ICON fx(1.5f)
-#define GUI_Z_TEXT fx(1.7f)
+#define GUI_Z_TEXT fx(2.0f)
 #define GUI_Z_STEP fx::raw(256)
 // The corner emblem overlaps the panel fill and itself, so it gets its own band
 // of six depth steps above the icons and below the text.
@@ -121,12 +121,6 @@ void Gui::Draw(void)
     {
         for (int y = 0; y < 464; y += 32)
         {
-            // The bottom row starts at y=432 and clips the emblem's lower
-            // kanji on the DS. Leave the few tiles directly beneath it out.
-            if (y == 448 && x <= 512)
-            {
-                continue;
-            }
             vm->pos = fxVec3(fx(x), fx(y), GUI_Z_FRAME);
             g_AnmManager.DrawNoRotation(vm);
         }
@@ -144,26 +138,54 @@ void Gui::Draw(void)
         g_AnmManager.DrawNoRotation(vm);
     }
 
+    // ---- value back plates -------------------------------------------------
+    // The 144x16 plate sits behind each readout; the original only redraws the
+    // volatile ones while their reveal counter is live.
+    vm = &vms[22];
+    const fx plateX = fx(496);
+    vm->pos = fxVec3(plateX, fx(58), GUI_Z_PLATE);
+    g_AnmManager.DrawNoRotation(vm);
+    vm->pos = fxVec3(plateX, fx(82), GUI_Z_PLATE);
+    g_AnmManager.DrawNoRotation(vm);
+    if (showLives)
+    {
+        vm->pos = fxVec3(plateX, fx(122), GUI_Z_PLATE);
+        g_AnmManager.DrawNoRotation(vm);
+    }
+    if (showBombs)
+    {
+        vm->pos = fxVec3(plateX, fx(146), GUI_Z_PLATE);
+        g_AnmManager.DrawNoRotation(vm);
+    }
+    if (showPower)
+    {
+        vm->pos = fxVec3(plateX, fx(186), GUI_Z_PLATE);
+        g_AnmManager.DrawNoRotation(vm);
+    }
+    if (showGraze)
+    {
+        vm->pos = fxVec3(plateX, fx(206), GUI_Z_PLATE);
+        g_AnmManager.DrawNoRotation(vm);
+    }
+    if (showPoint)
+    {
+        vm->pos = fxVec3(plateX, fx(226), GUI_Z_PLATE);
+        g_AnmManager.DrawNoRotation(vm);
+    }
+    vm->pos = fxVec3(fx(488), fx(464), GUI_Z_PLATE);
+    g_AnmManager.DrawNoRotation(vm);
+    vm->pos = fxVec3(fx(0), fx(464), GUI_Z_PLATE);
+    g_AnmManager.DrawNoRotation(vm);
+
     // ---- corner emblem and field labels -----------------------------------
-    // The emblem scripts set z themselves (the ring at 0.1, the kanji at 0),
-    // which would leave them behind the panel tiles now that the HUD sorts in
-    // front of gameplay.  Each element needs its *own* z though: the ring is a
-    // 128x128 sprite that the five kanji sit on top of, and with the depth test
-    // being "less than", giving them all one z made the ring reject every kanji
-    // it overlapped -- which is what turned 東方魔郷 into grey blocks while the
-    // 紅 in the ring's hole survived.  The draw order here is ZUN's
-    // (Gui::DrawGameScene), so stepping z along it puts each sprite in front of
-    // the one before.
+    // Draw the ring followed by the glyphs at successively nearer depths.
+    // The panel and back plates stay behind the entire emblem.
     static const u8 kEmblemOrder[6] = {5, 0, 1, 3, 4, 2};
     for (int i = 0; i < 6; i++)
     {
-        // The emblem sits on the panel fill, whose 32x32 tiles cover the same
-        // corner, so it needs a depth in front of them -- and the tiles are
-        // opaque, so "in front" has to be a whole vertex-depth unit, not the
-        // fraction that gets rounded away by `fx >> 8`.  The ring is drawn first
-        // and the five kanji step forward over it in ZUN's own order.
-        vms[kEmblemOrder[i]].pos.z = GUI_Z_EMBLEM + GUI_Z_STEP * fx(i);
-        g_AnmManager.Draw(&vms[kEmblemOrder[i]]);
+        AnmVm *emblem = &vms[kEmblemOrder[i]];
+        emblem->pos.z = GUI_Z_EMBLEM + GUI_Z_STEP * fx(i);
+        g_AnmManager.Draw(emblem);
     }
     for (int i = 9; i <= 15; i++)
     {
@@ -174,59 +196,17 @@ void Gui::Draw(void)
         g_AnmManager.DrawNoRotation(&vms[i]);
     }
 
-    // ---- value back plates -------------------------------------------------
-    // The 144x16 plate sits behind each readout; the original only redraws the
-    // volatile ones while their reveal counter is live.
-    vm = &vms[22];
-    const fx plateX = fx(496);
-#define GUI_Z_FRAME GUI_Z_PLATE
-    vm->pos = fxVec3(plateX, fx(58), GUI_Z_FRAME);
-    g_AnmManager.DrawNoRotation(vm);
-    vm->pos = fxVec3(plateX, fx(82), GUI_Z_FRAME);
-    g_AnmManager.DrawNoRotation(vm);
-    if (showLives)
-    {
-        vm->pos = fxVec3(plateX, fx(122), GUI_Z_FRAME);
-        g_AnmManager.DrawNoRotation(vm);
-    }
-    if (showBombs)
-    {
-        vm->pos = fxVec3(plateX, fx(146), GUI_Z_FRAME);
-        g_AnmManager.DrawNoRotation(vm);
-    }
-    if (showPower)
-    {
-        vm->pos = fxVec3(plateX, fx(186), GUI_Z_FRAME);
-        g_AnmManager.DrawNoRotation(vm);
-    }
-    if (showGraze)
-    {
-        vm->pos = fxVec3(plateX, fx(206), GUI_Z_FRAME);
-        g_AnmManager.DrawNoRotation(vm);
-    }
-    if (showPoint)
-    {
-        vm->pos = fxVec3(plateX, fx(226), GUI_Z_FRAME);
-        g_AnmManager.DrawNoRotation(vm);
-    }
-    vm->pos = fxVec3(fx(488), fx(464), GUI_Z_FRAME);
-    g_AnmManager.DrawNoRotation(vm);
-    vm->pos = fxVec3(fx(0), fx(464), GUI_Z_FRAME);
-    g_AnmManager.DrawNoRotation(vm);
-
     // ---- lives and bombs ---------------------------------------------------
-#undef GUI_Z_FRAME
-#define GUI_Z_FRAME GUI_Z_ICON
     vm = &vms[16];
     for (int i = 0; i < g_GameState.livesRemaining; i++)
     {
-        vm->pos = fxVec3(fx(496 + i * 16), fx(122), GUI_Z_FRAME);
+        vm->pos = fxVec3(fx(496 + i * 16), fx(122), GUI_Z_ICON);
         g_AnmManager.DrawNoRotation(vm);
     }
     vm = &vms[17];
     for (int i = 0; i < g_GameState.bombsRemaining; i++)
     {
-        vm->pos = fxVec3(fx(496 + i * 16), fx(146), GUI_Z_FRAME);
+        vm->pos = fxVec3(fx(496 + i * 16), fx(146), GUI_Z_ICON);
         g_AnmManager.DrawNoRotation(vm);
     }
 

@@ -47,7 +47,6 @@ constexpr int PLAYER_SHOOT_VOLUME = 17;
 
 bool s_muted;
 int s_bgmChannel = -1;
-u8 *s_bgmBlob;
 
 } // namespace
 
@@ -145,6 +144,7 @@ const int BGM_FILE_BUF = 4096;                   // ADPCM bytes read per top-up
 const u32 BGM_FRAME_NUM = 560190;                // samples/frame numerator
 const u32 BGM_FRAME_DEN = 2096;                  // samples/frame denominator
 const int BGM_LOOP_WARMUP = 2048;                // ADPCM predictor re-convergence
+const long BGM_DATA_OFFSET = sizeof(AdpHeader) + sizeof(u32); // after the ADPCM state word
 // Channel volume is 0..127.  The music was running at 80 (-4 dB) against sound
 // effects at 96, which on the DS's speakers left it barely audible under the
 // gunfire; the tracks are peak-normalised by the converter, so the channel can
@@ -188,8 +188,13 @@ FILE *openBgm(int track, AdpHeader &header)
     }
     if (fread(&header, 1, sizeof(header), file) != sizeof(header) || memcmp(header.magic, "ADP1", 4) != 0 ||
         header.rate != BGM_RATE || header.samples == 0 || header.loopEnd > header.samples ||
-        (header.loopEnd > 0 && header.loopStart >= header.loopEnd) ||
-        fseek(file, 0, SEEK_END) != 0 || ftell(file) < (long)(sizeof(header) + (header.samples + 1ull) / 2))
+        header.loopStart >= (header.loopEnd ? header.loopEnd : header.samples) || fseek(file, 0, SEEK_END) != 0)
+    {
+        fclose(file);
+        return NULL;
+    }
+    const long size = ftell(file);
+    if (size < BGM_DATA_OFFSET || (u64)size < BGM_DATA_OFFSET + (header.samples + 1ull) / 2)
     {
         fclose(file);
         return NULL;
@@ -270,70 +275,59 @@ inline s16 decodeSample(int code)
 // Reposition the decoder to an arbitrary source sample.  IMA-ADPCM has no
 // per-block state, so the predictor is re-converged by decoding a short run-up
 // and throwing it away -- cheaper and simpler than storing state in the file.
-void seekSample(u32 sample, bool warmUp)
+bool seekSample(u32 sample)
 {
-    u32 start = sample;
-    int warm = 0;
-    if (warmUp && sample > (u32)BGM_LOOP_WARMUP)
+    const u32 start = (sample > BGM_LOOP_WARMUP ? sample - BGM_LOOP_WARMUP : 0) & ~1u;
+    if (fseek(s_bgmFile, BGM_DATA_OFFSET + start / 2, SEEK_SET) != 0)
     {
-        start = sample - BGM_LOOP_WARMUP;
-        warm = BGM_LOOP_WARMUP;
+        return false;
     }
-    start &= ~1u; // land on a byte boundary
-    fseek(s_bgmFile, (long)(sizeof(AdpHeader) + start / 2), SEEK_SET);
     s_fileBufLen = s_fileBufPos = 0;
     s_nibbleHalf = 0;
     s_pred = 0;
     s_adpIndex = 0;
     s_srcSample = start;
-    for (int i = 0; i < warm; i++)
+    while (s_srcSample < sample)
     {
         int code = nextNibble();
         if (code < 0)
         {
-            break;
+            return false;
         }
         decodeSample(code);
         s_srcSample++;
     }
+    return true;
 }
 
-void fillRing(u32 upTo)
+bool fillRing(u32 upTo)
 {
-    if (!s_ring || !s_bgmFile)
-    {
-        return;
-    }
+    const u32 end = s_loop && s_bgmHdr.loopEnd ? s_bgmHdr.loopEnd : s_bgmHdr.samples;
     while (s_writeCursor < upTo)
     {
-        if (s_loop && s_bgmHdr.loopEnd > 0 && s_srcSample >= s_bgmHdr.loopEnd)
+        if (s_srcSample >= end)
         {
-            seekSample(s_bgmHdr.loopStart, true);
+            if (!s_loop)
+            {
+                s_ring[s_writeCursor++ % BGM_RING_SAMPLES] = 0;
+                continue;
+            }
+            if (!seekSample(s_bgmHdr.loopStart))
+            {
+                return false;
+            }
         }
         int code = nextNibble();
         if (code < 0)
         {
-            if (s_loop)
-            {
-                seekSample(s_bgmHdr.loopStart, true);
-                code = nextNibble();
-            }
-            if (code < 0)
-            {
-                // Pad the rest with silence if the stream cannot be read.
-                while (s_writeCursor < upTo)
-                {
-                    s_ring[s_writeCursor % BGM_RING_SAMPLES] = 0;
-                    s_writeCursor++;
-                }
-                break;
-            }
+            return false;
         }
         s_ring[s_writeCursor % BGM_RING_SAMPLES] = decodeSample(code);
         s_srcSample++;
         s_writeCursor++;
     }
     DC_FlushRange(s_ring, BGM_RING_SAMPLES * sizeof(s16));
+    return true;
 }
 
 } // namespace
@@ -379,18 +373,23 @@ void playBgm(int track, bool loop)
     }
 
     s_loop = loop;
-    s_track = track;
     s_writeCursor = 0;
     s_playCursor = 0;
     s_frameAcc = 0;
-    seekSample(0, false);
-    memset(s_ring, 0, BGM_RING_SAMPLES * sizeof(s16));
-    fillRing(BGM_RING_SAMPLES);
+    if (!seekSample(0) || !fillRing(BGM_RING_SAMPLES))
+    {
+        stopBgm();
+        return;
+    }
 
     s_bgmChannel =
         soundPlaySample(s_ring, SoundFormat_16Bit, BGM_RING_SAMPLES * sizeof(s16), BGM_RATE, BGM_VOLUME, 64, true, 0);
     s_streaming = s_bgmChannel >= 0;
-    if (!s_streaming)
+    if (s_streaming)
+    {
+        s_track = track;
+    }
+    else
     {
         stopBgm();
     }
@@ -405,7 +404,10 @@ void bgmTick(void)
     s_frameAcc += BGM_FRAME_NUM;
     s_playCursor += s_frameAcc / BGM_FRAME_DEN;
     s_frameAcc %= BGM_FRAME_DEN;
-    fillRing(s_playCursor + BGM_LEAD_SAMPLES);
+    if (!fillRing(s_playCursor + BGM_LEAD_SAMPLES))
+    {
+        stopBgm();
+    }
 }
 
 void stopBgm(void)
@@ -421,11 +423,6 @@ void stopBgm(void)
     {
         fclose(s_bgmFile);
         s_bgmFile = NULL;
-    }
-    if (s_bgmBlob)
-    {
-        free(s_bgmBlob);
-        s_bgmBlob = NULL;
     }
 }
 

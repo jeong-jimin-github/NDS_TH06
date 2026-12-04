@@ -163,7 +163,7 @@ def premultiplied_error(rgb: np.ndarray, alpha: np.ndarray,
 
 
 def convert_band(rgb: np.ndarray, alpha: np.ndarray | None,
-                 color_key: int | None, dither: bool) -> Band:
+                 color_key: int | None, dither: bool, *, preserve_alpha: bool = False) -> Band:
     h, w = rgb.shape[:2]
     tex_w, tex_h = pow2_up(w), pow2_up(h)
 
@@ -178,7 +178,7 @@ def convert_band(rgb: np.ndarray, alpha: np.ndarray | None,
         partial_frac = float(partial.mean())
     else:
         partial_frac = 0.0
-    has_gradient = partial_frac > GRADIENT_ALPHA_FRACTION
+    has_gradient = partial_frac > (0 if preserve_alpha else GRADIENT_ALPHA_FRACTION)
     binary_only = alpha is not None and not has_gradient
 
     if has_gradient:
@@ -235,14 +235,22 @@ def convert_sheet(rgb: np.ndarray, alpha: np.ndarray | None,
                   sprite_rects: list[tuple[int, int, int, int]],
                   scale_div: int = 2, band_target: int = 32,
                   color_key: int | None = None,
-                  dither: bool = True) -> list[Band]:
+                  dither: bool = True, *, preserve_alpha: bool = False) -> list[Band]:
     """Halve a sheet, split it into palette bands and encode each one."""
     src_h, src_w = rgb.shape[:2]
     nw, nh = max(1, src_w // scale_div), max(1, src_h // scale_div)
-    rgb_s = np.asarray(Image.fromarray(rgb).resize((nw, nh), Image.BOX))
-    alpha_s = None
-    if alpha is not None:
-        alpha_s = np.asarray(Image.fromarray(alpha).resize((nw, nh), Image.BOX))
+    if preserve_alpha and (alpha is not None or color_key is not None):
+        if alpha is None:
+            key = [(color_key >> 16) & 0xFF, (color_key >> 8) & 0xFF, color_key & 0xFF]
+            alpha = np.where(np.abs(rgb.astype(np.int16) - key).sum(axis=2) < 12, 0, 255).astype(np.uint8)
+        # Filter the HUD's transparent pixels with their alpha so their
+        # background colours cannot bleed into the emblem's glyph edges.
+        rgba = Image.fromarray(np.dstack((rgb, alpha))).resize((nw, nh), Image.BOX)
+        pixels = np.asarray(rgba)
+        rgb_s, alpha_s = pixels[:, :, :3], pixels[:, :, 3]
+    else:
+        rgb_s = np.asarray(Image.fromarray(rgb).resize((nw, nh), Image.BOX))
+        alpha_s = None if alpha is None else np.asarray(Image.fromarray(alpha).resize((nw, nh), Image.BOX))
 
     rows = []
     for (x, y, w, h) in sprite_rects:
@@ -254,7 +262,7 @@ def convert_sheet(rgb: np.ndarray, alpha: np.ndarray | None,
     bands = []
     for (y0, bh) in choose_bands(nh, rows, band_target):
         sub_a = alpha_s[y0:y0 + bh] if alpha_s is not None else None
-        b = convert_band(rgb_s[y0:y0 + bh], sub_a, color_key, dither)
+        b = convert_band(rgb_s[y0:y0 + bh], sub_a, color_key, dither, preserve_alpha=preserve_alpha)
         b.y0 = y0
         bands.append(b)
     return bands

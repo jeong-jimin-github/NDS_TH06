@@ -4,11 +4,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-// Bit 11 of the polygon attribute register: "set new depth for translucent
-// pixels".  libnds does not expose it, but leaving it clear is what lets a stack
-// of translucent danmaku sprites blend instead of occluding each other.
-#define POLY_TRANS_DEPTH_WRITE (1 << 11)
-
 namespace gfx
 {
 
@@ -36,7 +31,8 @@ struct NtxHeader
     u16 srcH;
 };
 
-struct NtxBand
+// The first band begins at byte 10, so its u32 offsets are unaligned.
+struct __attribute__((packed)) NtxBand
 {
     u16 y0;
     u16 h;
@@ -132,9 +128,9 @@ void beginFrame(void)
     s_polyId = 1;
 }
 
-void endFrame(void)
+void endFrame(bool manualTranslucentSort)
 {
-    glFlush(0);
+    glFlush(manualTranslucentSort ? GL_TRANS_MANUALSORT : 0);
 }
 
 int loadNtx(const char *path, int *outCount)
@@ -309,11 +305,14 @@ inline void applyState(int tex, u32 color, BlendMode blend)
         alpha31 = 1;
     }
 
+    const TexSlot *sl = slot(tex);
+    const bool textureHasAlpha = sl && (sl->fmt == 1 || sl->fmt == 4);
     u32 fmt = POLY_MODULATION | POLY_CULL_NONE | POLY_ALPHA(alpha31);
-    if (alpha31 < 31)
+    if (alpha31 < 31 || textureHasAlpha)
     {
-        // leave POLY_TRANS_DEPTH_WRITE clear, and rotate the polygon id so that
-        // consecutive overlapping translucent sprites are allowed to blend
+        // The DS rejects translucent fragments whose polygon ID matches the
+        // one already blended at that pixel. This also applies to A3I5 and
+        // A5I3 texels when the polygon's own alpha is 31.
         fmt |= POLY_ID(s_polyId);
         s_polyId++;
         if (s_polyId > 62)
@@ -329,7 +328,6 @@ inline void applyState(int tex, u32 color, BlendMode blend)
 
     if (tex != s_curTex)
     {
-        const TexSlot *sl = slot(tex);
         glBindTexture(0, sl ? sl->name : 0);
         s_curTex = tex;
     }

@@ -161,9 +161,10 @@ struct MusicDbEntry
 #pragma pack(pop)
 
 #define MUSIC_Z fx(3.0f)
-constexpr int MUSIC_LIST_ROWS = 10;
-constexpr int MUSIC_COMMENT_ROWS = 4;
-constexpr int MUSIC_COMMENT_COLUMNS = 60;
+constexpr int MUSIC_LIST_ROWS = 8;
+constexpr int MUSIC_TITLE_COLUMNS = 30;
+constexpr int MUSIC_COMMENT_ROWS = 3;
+constexpr int MUSIC_COMMENT_COLUMNS = 46;
 
 bool validMusicString(const void *db, size_t size, size_t tableEnd, u32 offset)
 {
@@ -180,7 +181,9 @@ void drawMusicLabel(const char *text, int x, int y, int size, u32 color)
     {
         const fxVec3 pos(fx(x), fx(y), MUSIC_Z);
         g_Ascii.SetColor(color);
+        g_Ascii.SetScale(fx(1), fx(size) / fx(ASCII_LINE_H));
         g_Ascii.AddString(&pos, text);
+        g_Ascii.SetScale(fx(1), fx(1));
         g_Ascii.SetColor(0xFFFFFFFF);
     }
 }
@@ -290,8 +293,8 @@ const char *MusicRoom::NextCommentPage(int page, bool draw) const
         text = msgfont::wrapLine(text, line, MUSIC_COMMENT_COLUMNS);
         if (draw && row >= page * MUSIC_COMMENT_ROWS)
         {
-            const int y = 356 + (row % MUSIC_COMMENT_ROWS) * 20;
-            msgfont::draw(line, fx(40), fx(y), MUSIC_Z, fx(18), 0xFF909090);
+            const int y = 359 + (row % MUSIC_COMMENT_ROWS) * 25;
+            msgfont::draw(line, fx(40), fx(y), MUSIC_Z, fx(24), 0xFFC0C0C0);
         }
     }
     return text;
@@ -313,7 +316,6 @@ void MusicRoom::Update(void)
         cursor = (cursor + 1) % trackCount;
         snd::queue(SFX_MENU_MOVE);
     }
-    // Keep the cursor inside a 10-row window.
     if (cursor < scroll)
     {
         scroll = cursor;
@@ -336,7 +338,7 @@ void MusicRoom::Update(void)
         selectedTrack = tracks[cursor];
         commentPage = 0;
         snd::playBgm(selectedTrack, true);
-        snd::queue(SFX_MENU_OK);
+        snd::queue(snd::bgmTrack() == selectedTrack ? SFX_MENU_OK : SFX_MENU_CANCEL);
     }
 }
 
@@ -349,8 +351,8 @@ void MusicRoom::Draw(void)
     drawMusicLabel("MUSIC ROOM", 40, 26, 32, 0xFFFFE080);
     if (trackCount == 0)
     {
-        drawMusicLabel("NO MUSIC IN THIS ROM", 40, 92, 24, 0xFFC0C0C0);
-        drawMusicLabel("B: BACK", 40, 452, 20, 0xFFC0C0C0);
+        drawMusicLabel("NO MUSIC IN THIS ROM", 40, 92, 28, 0xFFC0C0C0);
+        drawMusicLabel("B: BACK", 40, 451, 24, 0xFFC0C0C0);
         return;
     }
 
@@ -358,43 +360,47 @@ void MusicRoom::Draw(void)
     for (int i = scroll; i < trackCount && i < scroll + MUSIC_LIST_ROWS; ++i)
     {
         const int track = tracks[i];
-        const int y = 74 + (i - scroll) * 24;
+        const int y = 73 + (i - scroll) * 30;
         const u32 color = i == cursor ? 0xFFFFE080 : 0xFFC0C0C0;
         char label[32];
         snprintf(label, sizeof(label), "%c %02d", i == cursor ? '>' : ' ', track);
-        drawMusicLabel(label, 40, y, 22, color);
+        drawMusicLabel(label, 40, y, 26, color);
 
         const char *title = Title(track);
         if (msgfont::ready() && *title)
         {
-            char line[37];
-            msgfont::wrapLine(title, line, 36);
-            drawMusicLabel(line, 110, y, 22, color);
+            char line[MUSIC_TITLE_COLUMNS + 1];
+            msgfont::wrapLine(title, line, MUSIC_TITLE_COLUMNS);
+            drawMusicLabel(line, 110, y, 26, color);
         }
         else
         {
             snprintf(label, sizeof(label), "TRACK %02d", track);
-            drawMusicLabel(label, 110, y, 22, color);
+            drawMusicLabel(label, 110, y, 26, color);
         }
         if (track == activeTrack)
         {
-            drawMusicLabel("PLAYING", 525, y, 18, 0xFFFFA8B0);
+            drawMusicLabel("PLAYING", 510, y, 24, 0xFFFFA8B0);
+        }
+        else if (track == selectedTrack)
+        {
+            drawMusicLabel(snd::muted() ? "MUTED" : "STOPPED", 510, y, 24, 0xFFC0C0C0);
         }
     }
 
     char label[24];
     snprintf(label, sizeof(label), "TRACK %02d NOTES", selectedTrack);
-    drawMusicLabel(label, 40, 334, 18, 0xFFFFE080);
+    drawMusicLabel(label, 40, 334, 24, 0xFFFFE080);
     const bool showComment = msgfont::ready() && *Comment(selectedTrack);
     if (!showComment)
     {
-        drawMusicLabel("NO TRACK NOTES", 40, 362, 20, 0xFFC0C0C0);
+        drawMusicLabel("NO TRACK NOTES", 40, 362, 24, 0xFFC0C0C0);
     }
-    drawMusicLabel("A: PLAY   B: BACK", 40, 452, 20, 0xFFC0C0C0);
+    drawMusicLabel("A: PLAY   B: BACK", 40, 451, 24, 0xFFC0C0C0);
     const bool hasMore = showComment && *NextCommentPage(commentPage, true);
     if (showComment && (commentPage > 0 || hasMore))
     {
-        drawMusicLabel("LEFT/RIGHT: NOTES", 424, 452, 20, 0xFFC0C0C0);
+        drawMusicLabel("LEFT/RIGHT: NOTES", 400, 451, 24, 0xFFC0C0C0);
     }
 }
 

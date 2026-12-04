@@ -189,12 +189,12 @@ def convert_anms(raw: str, out: str) -> dict[str, int]:
             tex_stem = Path(e.name.replace("\\", "/")).stem.casefold()
             scale_div = SHEET_SCALE_DIV.get(tex_stem, DEFAULT_SCALE_DIV)
             ntx_path = os.path.join(out, "tex", tex_stem + ".ntx")
+            rgb, alpha = load_planes(files, e.name, e.alpha_name, (e.width, e.height))
+            rects = [(int(s.x), int(s.y), int(s.w), int(s.h)) for s in e.sprites]
+            ck = e.color_key & 0xFFFFFF if (e.color_key >> 24) else None
+            bands = texconv.convert_sheet(rgb, alpha, rects, scale_div=scale_div,
+                                          band_target=32, color_key=ck, preserve_alpha=tex_stem == "front")
             if tex_stem not in tex_written:
-                rgb, alpha = load_planes(files, e.name, e.alpha_name, (e.width, e.height))
-                rects = [(int(s.x), int(s.y), int(s.w), int(s.h)) for s in e.sprites]
-                ck = e.color_key & 0xFFFFFF if (e.color_key >> 24) else None
-                bands = texconv.convert_sheet(rgb, alpha, rects, scale_div=scale_div,
-                                              band_target=32, color_key=ck)
                 blob = texconv.write_ntx(bands, rgb.shape[1], rgb.shape[0], scale_div)
                 with open(ntx_path, "wb") as f:
                     f.write(blob)
@@ -203,14 +203,6 @@ def convert_anms(raw: str, out: str) -> dict[str, int]:
                 fmts = "/".join(str(b.fmt) for b in bands)
                 print(f"  tex {tex_stem:<14} {len(bands)} band(s) fmt={fmts} "
                       f"{len(blob):>7} B")
-            else:
-                # Shared sheet (e.g. title01s reuses title01's alpha plane): we
-                # still need band geometry to place sprites, so recompute it.
-                rgb, alpha = load_planes(files, e.name, e.alpha_name, (e.width, e.height))
-                rects = [(int(s.x), int(s.y), int(s.w), int(s.h)) for s in e.sprites]
-                ck = e.color_key & 0xFFFFFF if (e.color_key >> 24) else None
-                bands = texconv.convert_sheet(rgb, alpha, rects, scale_div=scale_div,
-                                              band_target=32, color_key=ck)
 
         blob = write_nan(e, bands, scale_div, tex_stem)
         with open(os.path.join(out, "anm", stem + ".nan"), "wb") as f:
