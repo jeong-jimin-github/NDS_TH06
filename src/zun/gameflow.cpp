@@ -34,6 +34,92 @@ static const char *const kCharacterNames[4] = {
 };
 static const char *const kDifficultyNames[4] = {"EASY", "NORMAL", "HARD", "LUNATIC"};
 
+namespace
+{
+// The title and enemy sheets share indices on PC. Keep the logo in its own
+// range so a return from gameplay cannot replace sprites still owned by a stage.
+constexpr int TITLE_LOGO_BASE = 0x740;
+constexpr int TITLE_LOGO_FIRST_SCRIPTS = ANM_OFFSET_TITLE03 - ANM_OFFSET_TITLE02;
+constexpr int TITLE_LOGO_SCRIPT_COUNT = ANM_OFFSET_TITLE04 - ANM_OFFSET_TITLE02;
+constexpr int TITLE_LOGO_INTRO = 1;
+constexpr int TITLE_LOGO_MENU = 2;
+AnmVm s_titleLogo[TITLE_LOGO_SCRIPT_COUNT];
+
+void setTitleLogoScene(int scene)
+{
+    for (AnmVm &vm : s_titleLogo)
+    {
+        vm.pendingInterrupt = scene;
+    }
+}
+
+void releaseTitleLogo()
+{
+    g_AnmManager.ReleaseAnm(ANM_FILE_TITLE02);
+    g_AnmManager.ReleaseAnm(ANM_FILE_TITLE03);
+    for (AnmVm &vm : s_titleLogo)
+    {
+        vm = {};
+    }
+}
+
+void startTitleLogo()
+{
+    for (int i = 0; i < TITLE_LOGO_SCRIPT_COUNT; ++i)
+    {
+        const int script = TITLE_LOGO_BASE + i;
+        if (g_AnmManager.scripts[script])
+        {
+            s_titleLogo[i] = {};
+            g_AnmManager.ExecuteAnmIdx(&s_titleLogo[i], script);
+            s_titleLogo[i].flags &= ~AnmVmFlag_Visible;
+            s_titleLogo[i].pendingInterrupt = TITLE_LOGO_INTRO;
+        }
+    }
+}
+
+void loadTitleLogo()
+{
+    if (g_AnmManager.LoadAnm(ANM_FILE_TITLE02, "title02", TITLE_LOGO_BASE) &&
+        g_AnmManager.LoadAnm(ANM_FILE_TITLE03, "title03", TITLE_LOGO_BASE + TITLE_LOGO_FIRST_SCRIPTS))
+    {
+        startTitleLogo();
+    }
+    else
+    {
+        releaseTitleLogo();
+    }
+}
+
+bool drawTitleLogo(bool compact)
+{
+    bool drewLogo = false;
+    for (int i = 0; i < TITLE_LOGO_SCRIPT_COUNT; ++i)
+    {
+        AnmVm vm = s_titleLogo[i];
+        if (!vm.sprite || !(vm.flags & AnmVmFlag_Visible) || !(vm.flags & AnmVmFlag_Flag1) || !(vm.color >> 24))
+        {
+            continue;
+        }
+        vm.pos.x += vm.posOffset.x;
+        vm.pos.y += vm.posOffset.y;
+        // Reserve the top of the DS menu for the logo and leave the controls below it.
+        if (compact)
+        {
+            constexpr fx scale(0.4f);
+            vm.pos.x = (vm.pos.x - fx(GAME_W / 2)) * scale + fx(GAME_W / 2);
+            vm.pos.y = vm.pos.y * scale + fx(8);
+            vm.scaleX *= scale;
+            vm.scaleY *= scale;
+        }
+        vm.pos.z = FLOW_Z - fx(0.5f) + fx::raw(i * 256);
+        g_AnmManager.Draw(&vm);
+        drewLogo = true;
+    }
+    return drewLogo;
+}
+} // namespace
+
 void GameFlow::Initialize(void)
 {
     memset(this, 0, sizeof(*this));
@@ -60,10 +146,18 @@ void GameFlow::SetBackdrop(const char *name)
     snprintf(path, sizeof(path), "nitro:/bg/%s.ntx", name);
     backdropTex = gfx::loadNtx(path, &backdropCount);
     backdropName = name;
+    if (strcmp(name, "title00") == 0)
+    {
+        loadTitleLogo();
+    }
 }
 
 void GameFlow::ReleaseBackdrop(void)
 {
+    if (backdropName && strcmp(backdropName, "title00") == 0)
+    {
+        releaseTitleLogo();
+    }
     if (backdropTex > 0)
     {
         gfx::freeNtxRange(backdropTex, backdropCount);
@@ -162,6 +256,14 @@ void GameFlow::Update(void)
         }
     }
 
+    if (state == FLOW_TITLE || state == FLOW_MAINMENU)
+    {
+        for (AnmVm &vm : s_titleLogo)
+        {
+            g_AnmManager.ExecuteScript(&vm);
+        }
+    }
+
     // ---- state machine -----------------------------------------------------
     switch (state)
     {
@@ -171,6 +273,7 @@ void GameFlow::Update(void)
             snd::queue(SFX_MENU_OK);
             state = FLOW_MAINMENU;
             cursor = 0;
+            setTitleLogoScene(TITLE_LOGO_MENU);
         }
         break;
 
@@ -214,6 +317,7 @@ void GameFlow::Update(void)
         {
             snd::queue(SFX_MENU_CANCEL);
             state = FLOW_TITLE;
+            startTitleLogo();
         }
         break;
 
@@ -337,6 +441,8 @@ void GameFlow::Update(void)
         if (WAS_PRESSED(TH_BUTTON_BOMB))
         {
             snd::queue(SFX_MENU_CANCEL);
+            SetBackdrop("title00");
+            setTitleLogoScene(TITLE_LOGO_MENU);
             state = FLOW_MAINMENU;
             cursor = (i32)mode;
         }
@@ -502,8 +608,11 @@ void GameFlow::Draw(void)
     {
     case FLOW_TITLE:
         drawBackdrop(backdropTex);
-        centreText("THE EMBODIMENT OF SCARLET DEVIL", 300, 0xFFFFFFFF);
-        centreText("NINTENDO DS PORT", 330, 0xFFC0C0FF);
+        if (!drawTitleLogo(false))
+        {
+            centreText("THE EMBODIMENT OF SCARLET DEVIL", 300, 0xFFFFFFFF);
+            centreText("NINTENDO DS PORT", 330, 0xFFC0C0FF);
+        }
         if ((timer / 24) & 1)
         {
             centreText("PRESS A TO START", 400, 0xFFFFE080);
@@ -515,7 +624,10 @@ void GameFlow::Draw(void)
         drawBackdrop(backdropTex);
         static const char *const kModes[MODE_COUNT] = {"START", "EXTRA START", "PRACTICE START", "REPLAY",
                                                        "MUSIC ROOM"};
-        centreText("TOUHOU 06", 120, 0xFFFFFFFF);
+        if (!drawTitleLogo(true))
+        {
+            centreText("TOUHOU 06", 120, 0xFFFFFFFF);
+        }
         for (int i = 0; i < MODE_COUNT; i++)
         {
             bool locked = (i == MODE_EXTRA && !save::data().extraUnlocked);
