@@ -22,6 +22,10 @@ int draw(const char *sjis, fx x, fx y, fx z, fx size, u32 color);
 // Advance width without drawing, for centring.
 int measure(const char *sjis, fx size);
 
+// Copy a display line into a buffer of at least columns + 1 bytes. Columns
+// are half-width cells. Return the start of the next line or the terminator.
+const char *wrapLine(const char *sjis, char *line, int columns);
+
 bool ready(void);
 
 } // namespace msgfont

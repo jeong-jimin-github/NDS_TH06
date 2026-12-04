@@ -46,6 +46,7 @@ struct MusicRoom
     int cursor;
     int playing;
     int scroll;
+    int commentPage;
 
     bool Load(const char *path);
     void Unload(void);
@@ -55,6 +56,7 @@ struct MusicRoom
 
     const char *Title(int track) const;
     const char *Comment(int track) const;
+    const char *NextCommentPage(int page, bool draw) const;
 };
 
 extern MusicRoom g_MusicRoom;

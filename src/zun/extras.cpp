@@ -160,6 +160,8 @@ struct MusicDbEntry
 #pragma pack(pop)
 
 #define MUSIC_Z fx(3.0f)
+constexpr int MUSIC_COMMENT_ROWS = 4;
+constexpr int MUSIC_COMMENT_COLUMNS = 60;
 } // namespace
 
 bool MusicRoom::Load(const char *path)
@@ -210,6 +212,7 @@ void MusicRoom::Reset(void)
     cursor = 0;
     scroll = 0;
     playing = -1;
+    commentPage = 0;
 }
 
 const char *MusicRoom::Title(int track) const
@@ -232,6 +235,22 @@ const char *MusicRoom::Comment(int track) const
     return (const char *)db + e[track - 1].commentOff;
 }
 
+const char *MusicRoom::NextCommentPage(int page, bool draw) const
+{
+    const char *text = Comment(cursor + 1);
+    char line[MUSIC_COMMENT_COLUMNS + 1];
+    for (int row = 0; *text && row < (page + 1) * MUSIC_COMMENT_ROWS; ++row)
+    {
+        text = msgfont::wrapLine(text, line, MUSIC_COMMENT_COLUMNS);
+        if (draw && row >= page * MUSIC_COMMENT_ROWS)
+        {
+            const int y = 368 + (row % MUSIC_COMMENT_ROWS) * 20;
+            msgfont::draw(line, fx(40), fx(y), MUSIC_Z, fx(18), 0xFF909090);
+        }
+    }
+    return text;
+}
+
 void MusicRoom::Update(void)
 {
     if (count <= 0)
@@ -241,11 +260,13 @@ void MusicRoom::Update(void)
     if (WAS_PRESSED_PERIODIC(TH_BUTTON_UP))
     {
         cursor = (cursor + count - 1) % count;
+        commentPage = 0;
         snd::queue(SFX_MENU_MOVE);
     }
     if (WAS_PRESSED_PERIODIC(TH_BUTTON_DOWN))
     {
         cursor = (cursor + 1) % count;
+        commentPage = 0;
         snd::queue(SFX_MENU_MOVE);
     }
     // Keep the cursor inside a 10-row window.
@@ -258,14 +279,23 @@ void MusicRoom::Update(void)
         scroll = cursor - 9;
     }
 
+    if (!save::data().musicUnlocked[cursor])
+    {
+        return;
+    }
+    if (WAS_PRESSED(TH_BUTTON_LEFT) && commentPage > 0)
+    {
+        --commentPage;
+    }
+    if (WAS_PRESSED(TH_BUTTON_RIGHT) && *NextCommentPage(commentPage, false))
+    {
+        ++commentPage;
+    }
     if (WAS_PRESSED(TH_BUTTON_SHOOT) || WAS_PRESSED(TH_BUTTON_ENTER))
     {
-        if (save::data().musicUnlocked[cursor])
-        {
-            playing = cursor + 1;
-            snd::playBgm(playing, true);
-            snd::queue(SFX_MENU_OK);
-        }
+        playing = cursor + 1;
+        snd::playBgm(playing, true);
+        snd::queue(SFX_MENU_OK);
     }
 }
 
@@ -291,36 +321,17 @@ void MusicRoom::Draw(void)
         y += 28;
     }
 
-    // Commentary for the highlighted track, wrapped at the box width.
-    if (save::data().musicUnlocked[cursor])
+    bool hasMore = false;
+    if (count > 0 && save::data().musicUnlocked[cursor])
     {
-        const char *c = Comment(cursor + 1);
-        int ty = 380;
-        char line[48];
-        int n = 0;
-        for (const char *p = c; *p && ty < 468; p++)
-        {
-            if (*p == '\n' || n >= 40)
-            {
-                line[n] = '\0';
-                msgfont::draw(line, fx(40), fx(ty), MUSIC_Z, fx(18), 0xFF909090);
-                ty += 22;
-                n = 0;
-                if (*p == '\n')
-                {
-                    continue;
-                }
-            }
-            line[n++] = *p;
-        }
-        if (n > 0 && ty < 468)
-        {
-            line[n] = '\0';
-            msgfont::draw(line, fx(40), fx(ty), MUSIC_Z, fx(18), 0xFF909090);
-        }
+        hasMore = *NextCommentPage(commentPage, true) != '\0';
     }
 
-    msgfont::draw("A: PLAY   B: BACK", fx(40), fx(462), MUSIC_Z, fx(18), 0xFF808080);
+    msgfont::draw("A: PLAY   B: BACK", fx(40), fx(458), MUSIC_Z, fx(18), 0xFF808080);
+    if (commentPage > 0 || hasMore)
+    {
+        msgfont::draw("LEFT/RIGHT: COMMENT", fx(420), fx(458), MUSIC_Z, fx(18), 0xFF808080);
+    }
 }
 
 // ================================================================ endings ====

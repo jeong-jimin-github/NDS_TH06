@@ -134,6 +134,25 @@ int measure(const char *sjis, fx size)
     return w;
 }
 
+const char *wrapLine(const char *sjis, char *line, int columns)
+{
+    const char *end = sjis;
+    while (*end && *end != '\n')
+    {
+        const u8 byte = (u8)*end;
+        const int width = byte < 0x80 ? 1 : 2;
+        if (columns < width)
+        {
+            break;
+        }
+        columns -= width;
+        end += isLeadByte(byte) && end[1] && end[1] != '\n' ? 2 : 1;
+    }
+    memcpy(line, sjis, end - sjis);
+    line[end - sjis] = '\0';
+    return *end == '\n' ? end + 1 : end;
+}
+
 int draw(const char *sjis, fx x, fx y, fx z, fx size, u32 color)
 {
     if (!ready())
