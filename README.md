@@ -1,190 +1,43 @@
-# th06ds — Touhou 06 (Embodiment of Scarlet Devil) for Nintendo DS
+# th06ds | 동방홍마향 Nintendo DS 포트
 
-A Nintendo DS port built on the [GensokyoClub/th06](https://github.com/GensokyoClub/th06)
-decompilation, targeting a real, unmodified DS: 4 MiB of RAM, a 67 MHz ARM946E-S
-with **no FPU**, 512 KiB of texture VRAM, and two 256×192 screens.
+한국어 · [English](docs/README.en.md) · [日本語](docs/README.ja.md) · [简体中文](docs/README.zh-CN.md)
 
-The game renders on the **top screen**; the **bottom touch screen** carries the
-control reference, a live status panel and port-specific buttons.
+th06ds는 [GensokyoClub/th06](https://github.com/GensokyoClub/th06) 역공학 프로젝트를 바탕으로 한 《동방홍마향 ~ the Embodiment of Scarlet Devil.》의 Nintendo DS 포트입니다. 위 화면에는 게임이 표시되고, 아래 터치 화면에서는 조작법과 실시간 상태를 확인하고 집중, 일시정지, 음소거를 조작할 수 있습니다.
 
-No game assets are redistributed. The build converts data out of **your own EoSD
-install**.
+일반 게임, 엑스트라, 연습, 리플레이, 뮤직룸을 지원합니다. 뮤직룸은 변환한 음악을 재생하고 일본어 곡명과 해설을 표시합니다. 게임을 빌드하려면 보유한 PC판 동방홍마향 설치 파일이 필요합니다.
 
-<p align="center">
-  <img src="docs/images/th06ds_gameplay.png" alt="th06ds gameplay running on melonDS" width="380" />
-  &nbsp;&nbsp;
-  <img src="docs/images/th06ds_title.png" alt="th06ds title screen on melonDS" width="380" />
-</p>
+| 타이틀 | 스테이지 1 | 뮤직룸 |
+| --- | --- | --- |
+| ![melonDS 타이틀 화면](docs/images/th06ds_title.png) | ![melonDS 스테이지 1 플레이 화면](docs/images/th06ds_gameplay.png) | ![melonDS에서 곡을 재생 중인 뮤직룸](docs/images/th06ds_music_room.png) |
 
----
+## Windows 원클릭 빌드 마법사
 
-## Current state
+1. [GitHub Releases](https://github.com/jeong-jimin-github/NDS_TH06/releases)에서 `TH06DS-Build-Wizard-win-x64.zip`을 받아 전체 압축을 풉니다.
+2. `TH06DS-Build-Wizard.exe`를 실행합니다. **TH06 원본 폴더**와 **ROM 저장 폴더**를 선택합니다. 원본 폴더 칸에는 게임 실행 파일의 경로를 직접 입력할 수도 있습니다.
+3. **ROM 빌드**를 누릅니다. 완료되면 출력 폴더에 `th06ds.nds`와 빌드 로그가 생성됩니다. melonDS에서 `th06ds.nds`를 엽니다.
 
-Working and verified on hardware-accurate emulation (melonDS 1.1):
+마법사에는 devkitPro, 변환 도구, 일본어 대체 글꼴, Opus/Ogg 디코더가 포함되어 있습니다. 압축을 푼 뒤에는 오프라인에서도 빌드할 수 있습니다. [도구와 라이선스](docs/WINDOWS-TOOLCHAIN.md)
 
-| Layer | Status |
-|---|---|
-| Asset pipeline (PBG3 → NDS) | **done** — 337 files, all checksums verified |
-| Texture conversion (79 sheets) | **done** — palette-banded, 8bpp, 2× downscale |
-| ANM sprite/animation VM | **done** — all 32 opcodes, fixed-point |
-| 3D sprite renderer | **done** — 256×192, exact 640×480 → 0.4× mapping |
-| Fixed-point math core (20.12) | **done** — hw divide/sqrt, sin/cos/atan2 |
-| Bottom-screen touch UI | **done** |
-| Sound effects (26, IMA-ADPCM) | **done** |
-| BGM streaming (17 tracks) | **done** — loop points from `.pos` |
-| ECL enemy-script VM (~130 opcodes) | **done** |
-| STD 3D stage backgrounds | **done** |
-| Player / bullets / items / collision | **done** |
-| Dialogue (MSG) + Shift-JIS font | **done** |
-| Menus, modes, stage progression | **done** — normal / Extra / practice |
-| Endings, replays, music room | **done** |
-| Save file (unlocks, high scores) | **done** |
-| MIDI output | **not offered** — every track streams as ADPCM |
+- **디스크판**은 `MD/IN/TL/CM/ST/ED` 데이터 아카이브가 있는 설치 폴더를 선택합니다. 음악을 포함하려면 `bgm/th06_NN.wav` 파일을 `bgm` 폴더에 둡니다.
+- **Steam Classic**은 Steam에서 **관리 → 로컬 파일 보기**를 열고 `th06c.exe`가 있는 폴더를 선택합니다. 마법사는 PKGL 아카이브와 DDS 이미지, Opus/Ogg 음악을 변환합니다. [Steam Classic](https://store.steampowered.com/app/4924840/)
+- GitHub Releases의 `th06ds-no-assets.nds`는 소스 코드의 컴파일을 확인하는 ROM입니다. 플레이용 `th06ds.nds`는 마법사에서 만듭니다.
 
-See [docs/STATUS.md](docs/STATUS.md) for measurements and the remaining plan.
+## 조작
 
----
+| 입력 | 동작 |
+| --- | --- |
+| 방향키 | 이동 및 메뉴 선택 |
+| A / Y | 샷 및 확인 |
+| B / X | 봄 및 뒤로 |
+| R | 집중 이동 |
+| L | 대화 넘기기 |
+| START | 메뉴 확인 |
+| 아래 터치 화면 | 봄, 집중 고정, 일시정지, 음소거 |
 
-## Building
+뮤직룸에서는 위·아래로 곡을 고르고 A를 눌러 재생합니다. 좌·우로 해설 페이지를 넘기고 B로 돌아갑니다. 엑스트라는 게임을 클리어한 뒤 열립니다.
 
-### Windows build wizard
+## 개발 및 데이터
 
-1. Download `TH06DS-Build-Wizard-win-x64.zip` from a [GitHub release](https://github.com/jeong-jimin-github/NDS_TH06/releases). Extract the whole ZIP and open `TH06DS-Build-Wizard.exe`.
-2. Choose your TH06 installation and the folder where you want to save the ROM, then click **ROM 빌드**. The wizard saves `th06ds.nds` and a build log in the output folder.
+수동 빌드 방법은 [영어 README의 Manual build](docs/README.en.md#manual-build), 포트의 구현 상태와 측정값은 [개발 현황](docs/STATUS.md)에 있습니다. GitHub Actions는 소스 푸시마다 Windows 마법사 ZIP과 데이터 없는 검증용 ROM을 빌드합니다.
 
-The wizard automatically selects the bundled devkitPro tools. The ZIP also includes Python, the converters, the build sources, and a Japanese fallback font, so the build can run offline. Keep the original `bgm/th06_NN.wav` files under the game's `bgm` folder to include the music. See the [toolchain source and license notices](docs/WINDOWS-TOOLCHAIN.md).
-
-For [Steam Classic](https://store.steampowered.com/app/4924840/), use **Manage → Browse local files** and select the folder containing `th06c.exe`. The wizard can also take the executable path. It reads PKGL archives and DDS textures and includes a decoder for Opus and Ogg music. Converter tests use generated data. A build from a retail copy of Steam Classic still needs verification.
-
-### Automatic builds and releases
-
-Every branch or tag push runs the Windows packaging job and the Nintendo DS build. When both jobs succeed, Actions publishes a prerelease with the Windows wizard ZIP and `th06ds-no-assets.nds`. The latter is a compilation check without game data. Use the wizard and your own TH06 installation to produce a playable ROM.
-
-If GitHub does not allow Actions to tag the pushed commit, the files go to a Push builds prerelease instead. The filenames then include the commit SHA and Actions run ID.
-
-### Manual build
-
-#### 1. Toolchain
-
-```bash
-pacman -S --needed nds-dev
-```
-
-(devkitPro's pacman; the project needs `libnds`, `libfilesystem`, `libfat`, `ndstool`.)
-
-Host-side converters need Python 3.10+ with `pillow` and `numpy`. Install `zstandard` for compressed PKGL archives and put `vgmstream-cli` on `PATH` for Opus or Ogg tracks. The Windows wizard includes these dependencies.
-
-#### 2. Extract and convert your EoSD data
-
-```bash
-cd tools
-py -3.12 extract_all.py "G:\TH06" ../work/raw
-py -3.12 build_assets.py ../work/raw ../nitrofiles
-py -3.12 build_ui.py ../nitrofiles
-py -3.12 build_sound.py ../work/raw ../nitrofiles "G:\TH06"
-py -3.12 build_musicdb.py
-py -3.12 build_msgfont.py
-cd ..
-```
-
-`extract_all.py` reads the six `MD/IN/TL/CM/ST/ED` archives. It verifies checksums for PBG3 entries and validates the sizes of PKGL entries. `build_sound.py` searches `bgm` and `data/bgm` for `th06_NN` tracks and uses the matching `.pos` files for loop points.
-
-`build_msgfont.py` needs a Japanese Windows font such as MS Gothic, Meiryo, or Yu Gothic.
-
-#### 3. Build the ROM
-
-```bash
-./scripts/build.ps1
-```
-
-Produces `th06ds.nds` (~17 MiB, mostly music).
-
-#### 4. Run
-
-```bash
-./scripts/bind_keys.ps1
-```
-
-A freshly installed melonDS leaves **every keyboard control unbound**, so the ROM
-looks like it ignores input until this is run. Then:
-
-```bash
-./scripts/run_emu.ps1 -Rom th06ds.nds -Out shots/boot.png
-```
-
-### Running it in the background
-
-`run_emu.ps1` and `press.ps1` synthesise global keystrokes, which only reach
-whichever window has focus — so they click melonDS first and take the desktop
-away from whatever else is running. To drive the emulator **without** the
-foreground, use `send_key.ps1`, which posts `WM_KEYDOWN`/`WM_KEYUP` straight to
-melonDS's window queue, and `shot.ps1`, which captures with `PrintWindow`:
-
-```bash
-./scripts/drive.ps1 -Rom th06ds.nds -Keys "Z:300:1500,Z:300:1500" -Out shots/game.png
-```
-
-`-Keys` is a comma-separated sequence of `Key:holdMs:waitMs` steps.
-`./scripts/zoom.ps1 -In shots/game.png -X 8 -Y 60 -W 256 -H 192 -Scale 3` crops a
-capture to one screen and scales it up nearest-neighbour.
-
-`web/index.html` plus `scripts/serve_emu.js` are a browser-based harness for the
-same job (`node scripts/serve_emu.js`, then open `http://127.0.0.1:8099/`). It
-drives the core through `gameManager.simulateInput`, reads frames back with
-`gl.readPixels` and measures output level through an `AnalyserNode`, and it keeps
-running while the tab is hidden. **It does not currently work for this ROM** —
-both EmulatorJS DS cores (`desmume2015` and `melonds`) boot it to a white screen,
-where melonDS 1.1 runs it at full speed. Use the PostMessage path above.
-
-Default melonDS keys after binding: Z = A (shoot/confirm), X = B (bomb/back),
-W = R (focus), Q = L (skip), Enter = Start, Backspace = Select, arrows = D-Pad.
-
-`scripts/shot.ps1` grabs the emulator window via `PrintWindow`, so screenshots
-survive other windows overlapping it.
-
----
-
-## Controls
-
-| Input | Action |
-|---|---|
-| D-Pad | Move |
-| A / Y | Shoot |
-| B / X | Bomb |
-| R | Focus (slow movement) |
-| L | Skip dialogue |
-| START | Pause |
-| SELECT | Menu |
-
-| Touch: BOMB / FOCUS / PAUSE / MUTE | Port-specific toggles |
-
-Main menu: Start / Extra Start / Practice Start / Replay / Music Room. Extra
-unlocks after a full clear. There is no MIDI option — every track streams as the
-converted ADPCM, and the `.mid` files in `MD.DAT` are not shipped in the ROM.
-
----
-
-## Layout
-
-```
-src/fx.h, fx.cpp           20.12 fixed-point core (no FPU on the ARM9)
-src/platform/gfx.*         3D sprite back end, texture VRAM management
-src/platform/sound.*       ADPCM SFX + streaming BGM
-src/platform/touchui.*     bottom-screen UI
-src/platform/main.cpp      entry point
-src/zun/anm.*              ANM sprite table + animation VM
-src/zun/anmidx.h           sprite/script index offsets (from the decomp)
-tools/pbg3.py              PBG3 archive reader
-tools/anm.py               ANM parser
-tools/texconv.py           sheet → DS texture conversion
-tools/build_assets.py      asset tree builder
-tools/build_sound.py       audio conversion
-tools/build_ui.py          bottom-screen UI generator
-ref/th06, ref/th06-portable  upstream decompilation (reference)
-```
-
-## Licence / assets
-
-The port code here follows the upstream decompilation's licence. **EoSD's data is
-ZUN's copyrighted work and is not included** — the converters read the copy you
-already own, and the resulting `nitrofiles/` tree should not be redistributed.
+원본 게임 데이터의 저작권은 ZUN에게 있습니다. 저장소에서 제공하는 변환 도구는 사용자가 보유한 설치본에서 데이터를 읽습니다. 변환한 `nitrofiles/`와 원본 데이터가 포함된 ROM은 배포하지 마세요.
