@@ -40,6 +40,11 @@ int s_sfxCount;
 SfxId s_queued[3];
 int s_queueLen;
 
+constexpr int SFX_VOLUME = 96;
+// The PC mixer attenuates the normal player shot by 15 dB. Apply that
+// gain to the DS channel volume (96 * 10^(-15/20), rounded).
+constexpr int PLAYER_SHOOT_VOLUME = 17;
+
 bool s_muted;
 int s_bgmChannel = -1;
 u8 *s_bgmBlob;
@@ -106,8 +111,10 @@ void flush(void)
 {
     for (int i = 0; i < s_queueLen; i++)
     {
-        const SfxIndex *e = &s_index[s_queued[i]];
-        soundPlaySample(s_sfxBlob + e->offset, SoundFormat_ADPCM, e->length, e->rate, 96, 64, false, 0);
+        const SfxId id = s_queued[i];
+        const SfxIndex *e = &s_index[id];
+        const int volume = id == SFX_PLAYER_SHOOT ? PLAYER_SHOOT_VOLUME : SFX_VOLUME;
+        soundPlaySample(s_sfxBlob + e->offset, SoundFormat_ADPCM, e->length, e->rate, volume, 64, false, 0);
     }
     s_queueLen = 0;
 }
