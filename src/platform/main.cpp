@@ -107,8 +107,8 @@ int main(void)
         touchui::Button tap = touchui::update();
         if (tap == touchui::BTN_MUTE)
         {
-            snd::setMuted(touchui::muted());
-            if (!touchui::muted())
+            snd::setMuted(!snd::muted());
+            if (!snd::muted())
             {
                 const int track = g_Flow.state == FLOW_MUSICROOM ? g_MusicRoom.selectedTrack :
                                   g_Flow.InGame() ? g_Stage.currentStage * 2 : 1;

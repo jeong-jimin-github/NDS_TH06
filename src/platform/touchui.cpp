@@ -1,4 +1,5 @@
 #include "touchui.h"
+#include "sound.h"
 
 #include <nds.h>
 #include <stdio.h>
@@ -20,7 +21,6 @@ bool s_prevTouch;
 
 bool s_focus;
 bool s_paused;
-bool s_muted;
 
 // Hit zones, matching the artwork laid out by tools/build_ui.py.
 struct Zone
@@ -152,9 +152,6 @@ Button update(void)
             case BTN_PAUSE:
                 s_paused = !s_paused;
                 break;
-            case BTN_MUTE:
-                s_muted = !s_muted;
-                break;
             default:
                 break;
             }
@@ -210,7 +207,7 @@ void drawStatus(const Status *s)
     // Toggle state indicators inside the buttons.
     iprintf("\x1b[19;5H%s", s_focus ? "*" : " ");
     iprintf("\x1b[19;13H%s", s_paused ? "*" : " ");
-    iprintf("\x1b[19;21H%s", s_muted ? "*" : " ");
+    iprintf("\x1b[19;21H%s", snd::muted() ? "*" : " ");
 }
 
 void message(const char *text)
@@ -243,9 +240,4 @@ bool paused(void)
 {
     return s_paused;
 }
-bool muted(void)
-{
-    return s_muted;
-}
-
 } // namespace touchui

@@ -17,7 +17,8 @@ void release(void);
 // Draw a Shift-JIS string in 640x480 game space.  `size` is the cell size in
 // game pixels (the atlas cell is 12, so 30 renders at 12 screen px).
 // Returns the advance width in game pixels.
-int draw(const char *sjis, fx x, fx y, fx z, fx size, u32 color);
+// Latin labels can use a wider advance than the default half-cell spacing.
+int draw(const char *sjis, fx x, fx y, fx z, fx size, u32 color, int latinAdvance = 0);
 
 // Advance width without drawing, for centring.
 int measure(const char *sjis, fx size);

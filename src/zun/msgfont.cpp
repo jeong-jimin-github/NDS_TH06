@@ -153,13 +153,14 @@ const char *wrapLine(const char *sjis, char *line, int columns)
     return *end == '\n' ? end + 1 : end;
 }
 
-int draw(const char *sjis, fx x, fx y, fx z, fx size, u32 color)
+int draw(const char *sjis, fx x, fx y, fx z, fx size, u32 color, int latinAdvance)
 {
     if (!ready())
     {
         return 0;
     }
     fx cx = x;
+    const fx half = latinAdvance ? fx(latinAdvance) : size / fx(2);
     const u8 *p = (const u8 *)sjis;
     while (*p)
     {
@@ -175,17 +176,15 @@ int draw(const char *sjis, fx x, fx y, fx z, fx size, u32 color)
             p += 1;
         }
 
-        // Latin glyphs are half-width in MS Gothic; advancing a full cell for
-        // them leaves gaping words, so they step half as far.
-        fx advance = (code < 0x80) ? (size / fx(2)) : size;
+        const fx advance = (code < 0x80) ? half : size;
 
         int cell = findCell(code);
         if (cell >= 0)
         {
             int u = (cell % s_cols) * s_cell;
             int v = (cell / s_cols) * s_cell;
-            fx gw = (code < 0x80) ? size : size;
-            fx xs[4] = {cx, cx + gw, cx, cx + gw};
+            fx gx = latinAdvance && code < 0x80 ? cx + (advance - size) / fx(2) : cx;
+            fx xs[4] = {gx, gx + size, gx, gx + size};
             fx ys[4] = {y, y, y + size, y + size};
             gfx::drawSprite(s_tex, xs, ys, z, u, v, s_cell, s_cell, color, gfx::BLEND_NORMAL, false, false);
         }
