@@ -19,6 +19,7 @@
 #include "stage.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 GameFlow g_Flow;
@@ -33,6 +34,7 @@ static const char *const kCharacterNames[4] = {
     "MARISA B   STARDUST REVERIE",
 };
 static const char *const kDifficultyNames[4] = {"EASY", "NORMAL", "HARD", "LUNATIC"};
+static const char *const kScoreNames[4] = {"REIMU A", "REIMU B", "MARISA A", "MARISA B"};
 
 namespace
 {
@@ -103,12 +105,12 @@ bool drawTitleLogo(bool compact)
         }
         vm.pos.x += vm.posOffset.x;
         vm.pos.y += vm.posOffset.y;
-        // Reserve the top of the DS menu for the logo and leave the controls below it.
+        // Leave the right half of the DS screen for the menu.
         if (compact)
         {
-            constexpr fx scale(0.4f);
-            vm.pos.x = (vm.pos.x - fx(GAME_W / 2)) * scale + fx(GAME_W / 2);
-            vm.pos.y = vm.pos.y * scale + fx(8);
+            constexpr fx scale(0.45f);
+            vm.pos.x = (vm.pos.x - fx(GAME_W / 2)) * scale + fx(155);
+            vm.pos.y = (vm.pos.y - fx(GAME_H / 2)) * scale + fx(240);
             vm.scaleX *= scale;
             vm.scaleY *= scale;
         }
@@ -280,44 +282,72 @@ void GameFlow::Update(void)
     case FLOW_MAINMENU:
         if (WAS_PRESSED_PERIODIC(TH_BUTTON_UP))
         {
-            cursor = (cursor + MODE_COUNT - 1) % MODE_COUNT;
+            cursor = (cursor + ((cursor == MODE_PRACTICE && !save::data().extraUnlocked) ? -2 : -1) +
+                      MODE_COUNT) % MODE_COUNT;
             snd::queue(SFX_MENU_MOVE);
         }
         if (WAS_PRESSED_PERIODIC(TH_BUTTON_DOWN))
         {
-            cursor = (cursor + 1) % MODE_COUNT;
+            cursor = (cursor + ((cursor == MODE_NORMAL && !save::data().extraUnlocked) ? 2 : 1)) % MODE_COUNT;
             snd::queue(SFX_MENU_MOVE);
         }
         if (WAS_PRESSED(TH_BUTTON_SHOOT) || WAS_PRESSED(TH_BUTTON_ENTER))
         {
             mode = (PlayMode)cursor;
             snd::queue(SFX_MENU_OK);
-            if (mode == MODE_MUSIC)
+            switch (mode)
             {
+            case MODE_MUSIC:
                 g_MusicRoom.Enter();
                 state = FLOW_MUSICROOM;
-            }
-            else if (mode == MODE_REPLAY)
-            {
+                break;
+            case MODE_REPLAY:
                 cursor = 0;
                 state = FLOW_REPLAYMENU;
-            }
-            else if (mode == MODE_EXTRA && !save::data().extraUnlocked)
-            {
-                // Extra needs a clear first, exactly as the original requires.
-                snd::queue(SFX_MENU_CANCEL);
-                cursor = (i32)mode;
-            }
-            else
-            {
+                break;
+            case MODE_SCORES:
+                state = FLOW_SCORES;
+                break;
+            case MODE_OPTIONS:
+                state = FLOW_OPTIONS;
+                break;
+            case MODE_QUIT:
+                state = FLOW_QUIT;
+                break;
+            default:
                 FadeTo(FLOW_CHARSELECT, 20, 0x000000);
+                break;
             }
         }
+        else if (WAS_PRESSED(TH_BUTTON_BOMB))
+        {
+            snd::queue(SFX_MENU_CANCEL);
+            cursor = MODE_QUIT;
+        }
+        break;
+
+    case FLOW_QUIT:
+        if (WAS_PRESSED(TH_BUTTON_SHOOT) || WAS_PRESSED(TH_BUTTON_ENTER))
+        {
+            snd::stopBgm();
+            exit(0);
+        }
+        [[fallthrough]];
+    case FLOW_OPTIONS:
+    case FLOW_SCORES:
         if (WAS_PRESSED(TH_BUTTON_BOMB))
         {
             snd::queue(SFX_MENU_CANCEL);
-            state = FLOW_TITLE;
-            startTitleLogo();
+            state = FLOW_MAINMENU;
+        }
+        else if (state == FLOW_OPTIONS && (WAS_PRESSED(TH_BUTTON_SHOOT) || WAS_PRESSED(TH_BUTTON_ENTER)))
+        {
+            snd::setMuted(!snd::muted());
+            if (!snd::muted())
+            {
+                snd::playBgm(1, true);
+                snd::queue(SFX_MENU_OK);
+            }
         }
         break;
 
@@ -586,18 +616,32 @@ void drawBackdrop(int tex)
     gfx::drawSprite(tex, xs, ys, BACKDROP_Z, 0, 0, 256, 192, 0xFFFFFFFF, gfx::BLEND_NORMAL, false, false);
 }
 
-void centreText(const char *s, int y, u32 color)
+void drawText(const char *s, int x, int y, int size, u32 color, bool centered = false)
 {
-    int len = (int)strlen(s);
-    fxVec3 p(fx(GAME_W / 2 - len * ASCII_CHAR_W / 2), fx(y), FLOW_Z);
-    if (!g_AnmManager.files[ANM_FILE_ASCII].used && msgfont::ready())
+    const int advance = size * 2 / 3;
+    const fx width = fx((int)strlen(s) * advance);
+    fx left = centered ? fx(x) - width / fx(2) : fx(x);
+    if (msgfont::ready())
     {
-        msgfont::draw(s, p.x, p.y, p.z, fx(2 * ASCII_CHAR_W), color);
+        msgfont::draw(s, left, fx(y), FLOW_Z, fx(size), color, advance);
         return;
     }
+    const fxVec3 p(left, fx(y), FLOW_Z);
     g_Ascii.SetColor(color);
+    g_Ascii.SetScale(fx(advance) / fx(ASCII_CHAR_W), fx(size) / fx(ASCII_LINE_H));
     g_Ascii.AddString(&p, s);
+    g_Ascii.SetScale(fx(1), fx(1));
     g_Ascii.SetColor(0xFFFFFFFF);
+}
+
+void centreText(const char *s, int y, u32 color, int size = 25)
+{
+    drawText(s, GAME_W / 2, y, size, color, true);
+}
+
+void drawTextPanel(int left, int top, int right, int bottom, u32 color = 0xFF211A2A)
+{
+    gfx::drawRect(fx(left), fx(top), fx(right), fx(bottom), FLOW_Z - fx(0.25f), color, gfx::BLEND_NORMAL);
 }
 
 } // namespace
@@ -613,42 +657,80 @@ void GameFlow::Draw(void)
             centreText("THE EMBODIMENT OF SCARLET DEVIL", 300, 0xFFFFFFFF);
             centreText("NINTENDO DS PORT", 330, 0xFFC0C0FF);
         }
-        if ((timer / 24) & 1)
-        {
-            centreText("PRESS A TO START", 400, 0xFFFFE080);
-        }
+        drawTextPanel(160, 390, 480, 440);
+        centreText("PRESS A TO START", 400, 0xFFFFE080, 30);
         break;
 
     case FLOW_MAINMENU:
     {
         drawBackdrop(backdropTex);
-        static const char *const kModes[MODE_COUNT] = {"START", "EXTRA START", "PRACTICE START", "REPLAY",
-                                                       "MUSIC ROOM"};
+        static const char *const kModes[MODE_COUNT] = {
+            "START", "EXTRA START", "PRACTICE START", "REPLAY", "SCORES", "MUSIC ROOM", "OPTIONS", "QUIT",
+        };
         if (!drawTitleLogo(true))
         {
-            centreText("TOUHOU 06", 120, 0xFFFFFFFF);
+            drawTextPanel(20, 206, 290, 264);
+            drawText("TOUHOU 06", 155, 215, 30, 0xFFFFFFFF, true);
         }
+        drawTextPanel(300, 45, 625, 458);
         for (int i = 0; i < MODE_COUNT; i++)
         {
-            bool locked = (i == MODE_EXTRA && !save::data().extraUnlocked);
-            u32 col = (i == cursor) ? (locked ? 0xFF806040 : 0xFFFFE080) : (locked ? 0xFF404040 : 0xFF909090);
-            centreText(kModes[i], 210 + i * 32, col);
+            const int y = 60 + i * 45;
+            const bool locked = i == MODE_EXTRA && !save::data().extraUnlocked;
+            u32 color = locked ? 0xFFB2A6BD : 0xFFFFFFFF;
+            if (i == cursor)
+            {
+                gfx::drawRect(fx(305), fx(y - 4), fx(620), fx(y + 33), FLOW_Z - fx(0.125f),
+                              0xFF5B364D, gfx::BLEND_NORMAL);
+                color = 0xFFFFE080;
+                drawText(">", 310, y, 30, color);
+            }
+            drawText(kModes[i], 335, y, 30, color);
         }
-        centreText("A: DECIDE   B: BACK", 420, 0xFF808080);
+        drawText("A: SELECT  B: QUIT", 315, 425, 25, 0xFFF3DDEA);
         break;
     }
+
+    case FLOW_SCORES:
+        drawBackdrop(backdropTex);
+        drawTextPanel(84, 82, 556, 450);
+        centreText("SCORES", 105, 0xFFFFE080, 35);
+        for (int i = 0; i < 4; i++)
+        {
+            char row[32];
+            snprintf(row, sizeof(row), "%-9s %10lu", kScoreNames[i], (unsigned long)save::data().bestPerCharacter[i]);
+            centreText(row, 175 + i * 45, 0xFFFFFFFF, 30);
+        }
+        centreText("B: BACK", 407, 0xFFF3DDEA);
+        break;
+
+    case FLOW_OPTIONS:
+        drawBackdrop(backdropTex);
+        drawTextPanel(94, 122, 546, 392);
+        centreText("OPTIONS", 145, 0xFFFFE080, 35);
+        centreText(snd::muted() ? "SOUND: OFF" : "SOUND: ON", 230, 0xFFFFFFFF, 30);
+        centreText("A: TOGGLE   B: BACK", 343, 0xFFF3DDEA);
+        break;
+
+    case FLOW_QUIT:
+        drawBackdrop(backdropTex);
+        drawTextPanel(94, 122, 546, 392);
+        centreText("QUIT GAME?", 185, 0xFFFFE080, 35);
+        centreText("A: QUIT   B: BACK", 309, 0xFFF3DDEA);
+        break;
 
     case FLOW_REPLAYMENU:
     {
         drawBackdrop(backdropTex);
+        drawTextPanel(80, 100, 560, 460);
         centreText("REPLAY", 120, 0xFFFFFFFF);
         for (int i = 0; i < 4; i++)
         {
             char buf[24];
             snprintf(buf, sizeof(buf), "SLOT %d", i + 1);
-            centreText(buf, 210 + i * 32, (i == cursor) ? 0xFFFFE080 : 0xFF909090);
+            centreText(buf, 210 + i * 32, (i == cursor) ? 0xFFFFE080 : 0xFFFFFFFF);
         }
-        centreText(save::available() ? "A: PLAY   B: BACK" : "NO STORAGE - B: BACK", 420, 0xFF808080);
+        centreText(save::available() ? "A: PLAY   B: BACK" : "NO STORAGE - B: BACK", 420, 0xFFF3DDEA);
         break;
     }
 
@@ -663,37 +745,40 @@ void GameFlow::Draw(void)
     case FLOW_STAGESELECT:
     {
         drawBackdrop(backdropTex);
+        drawTextPanel(80, 100, 560, 460);
         centreText("SELECT STAGE", 120, 0xFFFFFFFF);
         for (int i = 0; i < 6; i++)
         {
             char buf[16];
             snprintf(buf, sizeof(buf), "STAGE %d", i + 1);
-            centreText(buf, 190 + i * 30, (i == cursor) ? 0xFFFFE080 : 0xFF909090);
+            centreText(buf, 190 + i * 30, (i == cursor) ? 0xFFFFE080 : 0xFFFFFFFF);
         }
-        centreText("A: DECIDE   B: BACK", 420, 0xFF808080);
+        centreText("A: DECIDE   B: BACK", 420, 0xFFF3DDEA);
         break;
     }
 
     case FLOW_CHARSELECT:
         drawBackdrop(backdropTex);
+        drawTextPanel(80, 100, 560, 460);
         centreText("SELECT YOUR CHARACTER", 120, 0xFFFFFFFF);
         for (int i = 0; i < 4; i++)
         {
             bool sel = (i == cursor);
-            centreText(kCharacterNames[i], 200 + i * 30, sel ? 0xFFFFE080 : 0xFF909090);
+            centreText(kCharacterNames[i], 200 + i * 30, sel ? 0xFFFFE080 : 0xFFFFFFFF);
         }
-        centreText("A: DECIDE   B: BACK", 420, 0xFF808080);
+        centreText("A: DECIDE   B: BACK", 420, 0xFFF3DDEA);
         break;
 
     case FLOW_DIFFICULTY:
         drawBackdrop(backdropTex);
+        drawTextPanel(80, 100, 560, 460);
         centreText("SELECT DIFFICULTY", 120, 0xFFFFFFFF);
         for (int i = 0; i < 4; i++)
         {
             bool sel = (i == cursor);
-            centreText(kDifficultyNames[i], 210 + i * 34, sel ? 0xFFFFE080 : 0xFF909090);
+            centreText(kDifficultyNames[i], 210 + i * 34, sel ? 0xFFFFE080 : 0xFFFFFFFF);
         }
-        centreText("A: DECIDE   B: BACK", 420, 0xFF808080);
+        centreText("A: DECIDE   B: BACK", 420, 0xFFF3DDEA);
         break;
 
     case FLOW_STAGE_CLEAR:
@@ -710,11 +795,11 @@ void GameFlow::Draw(void)
     case FLOW_ALL_CLEAR:
     {
         drawBackdrop(backdropTex);
+        drawTextPanel(80, 80, 560, 460);
         bool cleared = (state == FLOW_ALL_CLEAR);
         centreText(cleared ? "ALL CLEAR" : "GAME OVER", 100, cleared ? 0xFFFFE080 : 0xFFFF8080);
 
         // Result table, the numbers EoSD's own result screen reports.
-        static const char *const kChars[4] = {"REIMU A", "REIMU B", "MARISA A", "MARISA B"};
         static const char *const kDiffs[5] = {"EASY", "NORMAL", "HARD", "LUNATIC", "EXTRA"};
         struct Row
         {
@@ -723,7 +808,7 @@ void GameFlow::Draw(void)
         };
         char buf[40];
         int y = 170;
-        snprintf(buf, sizeof(buf), "%-10s %s", kChars[GameState::CharacterShotType() & 3],
+        snprintf(buf, sizeof(buf), "%-10s %s", kScoreNames[GameState::CharacterShotType() & 3],
                  kDiffs[(int)g_GameState.difficulty % 5]);
         centreText(buf, y, 0xFFC0C0FF);
         y += 34;

@@ -53,6 +53,5 @@ void message(const char *text);
 
 bool focusLatched(void);
 bool paused(void);
-bool muted(void);
 
 } // namespace touchui

@@ -1,8 +1,8 @@
 // Game flow: title, character select, stage progression, screen fades.
 //
 // EoSD's MainMenu.cpp / ResultScreen.cpp are 150 KiB of ANM-driven menu layout.
-// This is a compact DS-native equivalent that uses the original backdrop art and
-// the game's own bitmap font, and drives the same GameState the stages read.
+// This DS menu uses the existing title assets and drives the same GameState
+// the stages read.
 #pragma once
 
 #include "fx.h"
@@ -22,6 +22,9 @@ enum FlowState
     FLOW_ENDING,
     FLOW_MUSICROOM,
     FLOW_REPLAYMENU,
+    FLOW_SCORES,
+    FLOW_OPTIONS,
+    FLOW_QUIT,
 };
 
 enum PlayMode
@@ -30,7 +33,10 @@ enum PlayMode
     MODE_EXTRA,
     MODE_PRACTICE,
     MODE_REPLAY,
+    MODE_SCORES,
     MODE_MUSIC,
+    MODE_OPTIONS,
+    MODE_QUIT,
     MODE_COUNT,
 };
 
